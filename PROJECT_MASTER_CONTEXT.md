@@ -162,7 +162,7 @@ React SPA (Vite)
 - **Week 3:** OD-01–OD-28 được Owner xác nhận approved (28/28). P0 Permission Catalog/Task/Finance read có kết quả giới hạn; trạng thái là **ACCEPTANCE READY FOR OWNER REVIEW**, không phải Owner nghiệm thu cuối.
 - **Week 3 readiness:** báo cáo readiness ghi implementation/test gate bị block bởi recovery, topology transaction, test identities/fixtures và authorization prerequisites. Phải phân biệt gate này với test PASS bounded của P0 Phase 1.
 - **Outstanding:** 65 prefixes unmapped (trong 85 router mounts; `/api/auth` là exempt mount và `/api/auth/users` có mapping nested), persisted Role allow-path, Task transition/comments, Finance approval/self-approval, full API matrix, ProjectTask scope, sensitive HR/payroll/finance, audit coverage, and Organization/tenant implementation.
-- **Week 4:** Stage 1 Configuration Audit complete; Stage 2A design revision is ready for final Owner review; Stage 2B implementation has not started. See [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md) and [`PROJECT_PROGRESS.md`](PROJECT_PROGRESS.md).
+- **Week 4:** Stage 1 Configuration Audit complete; Stage 2A design completion is ready for Owner review; Stage 2B implementation has not started. See [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md) and [`PROJECT_PROGRESS.md`](PROJECT_PROGRESS.md).
 - Nguồn điều phối: [`PROJECT_PROGRESS.md`](PROJECT_PROGRESS.md), [`ISSUE_TRACKER.md`](ISSUE_TRACKER.md), quyết định gốc [`reports/OWNER_DECISIONS_WEEK_3.md`](../../reports/OWNER_DECISIONS_WEEK_3.md).
 
 ## Audit Coverage & Limitations
