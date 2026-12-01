@@ -54,6 +54,7 @@ React/Vite → Axios Bearer token → Express API
 6. AI Agent tương lai chỉ kế thừa quyền user.
 7. **Owner confirmed (2026-12-01):** MVP phục vụ một doanh nghiệp; thiết kế Organization data boundary ngay từ đầu để sẵn sàng mở rộng Multi-tenant; không triển khai Multi-tenant hoàn chỉnh trong MVP.
 8. Multi-tenant isolation chưa được triển khai trong source; không giả định Organization scope đã tồn tại hoặc cấp quyền dữ liệu toàn hệ thống cho System Admin/Enterprise Admin.
+9. **Owner-confirmed Stage 2A decision groups:** one active OrganizationMembership/User in MVP with no tenant switching and future multi-membership extensibility; preserve `User.role` and leave detailed role assignment to Stage 4; controlled bootstrap with a separately provisioned first Enterprise Admin; Active/Suspended/Archived lifecycle with retained data, explicit authority and audit; Department code/name/hierarchy/manager/deactivation rules; Position code/primary assignment/legacy compatibility/history; one primary same-Organization direct manager with effective-dated history and controlled audited backdating; server-derived Organization scope, Default Deny, explicit Resource/Action/Scope/Field grants and separate audit access; backup/isolated restore/rollback and isolated-test gates before migration. Full requirement register: Section 25 of [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md). These decisions do not prove implementation or authorize Stage 2B.
 
 ## 6. Nguyên tắc không được phá vỡ
 
@@ -73,7 +74,7 @@ React/Vite → Axios Bearer token → Express API
 - **Week 3:** OD-01–OD-28 approved. P0 Phase 1 **ACCEPTANCE READY FOR OWNER REVIEW**, không phải final owner acceptance.
 - Reported evidence: unit/API 24 PASS, 2 SKIP, 0 fail; Task persistence/API 1/1 PASS; build PASS; ESLint changed files PASS. Bounded Task test dùng User hiện có và synthetic in-memory grant; Finance allow-path dùng synthetic in-memory grant, không có persisted Accounting grant.
 - P0 readiness report vẫn ghi transaction/recovery/test access prerequisites blocked. Không mở Phase 2/Week 4 tự động.
-- **Week 4:** Stage 1 Configuration Audit complete; Stage 2A design completion is ready for Owner review (documentation-only); Stage 2B implementation has not started. See [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md).
+- **Week 4:** Stage 1 Configuration Audit complete; Stage 2A design updated with Owner-confirmed requirements and ready for Owner review (documentation-only); Stage 2B implementation has not started and is not authorized. See [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md), Section 25.
 
 Chi tiết: [`PROJECT_PROGRESS.md`](PROJECT_PROGRESS.md).
 
@@ -96,11 +97,11 @@ Chi tiết/status/evidence theo ID: [`ISSUE_TRACKER.md`](ISSUE_TRACKER.md).
 
 | Field | Current value |
 |---|---|
-| Current phase | Week 4 — Stage 2A design completion ready for Owner review; Stage 2B not started |
-| Current task | Owner review of Organization Context, legacy role mapping, lifecycle and model inventory design |
+| Current phase | Week 4 — Stage 2A design updated with Owner-confirmed requirements, ready for Owner review; Stage 2B not started/not authorized |
+| Current task | Owner review of the synchronized eight-group decision register and remaining technical follow-ups |
 | Last reported test | Stage 1: `node --import ./tests/setup.js --test tests/unit/security.test.js` — 16 PASS, 0 FAIL, 0 SKIP (2026-12-01). No tests were run in Stage 2A; Week 3 suite/build results remain historical. |
 | Current acceptance | Acceptance ready for Owner review; not final Owner acceptance |
-| Blockers | Stage 2A Owner decisions/approval for Stage 2B; persisted role allow paths, 65 unmapped prefixes, transaction topology, backup/restore, authorized accounts/fixtures and test window |
+| Blockers | Separate Stage 2B authorization; persisted role allow paths, 65 unmapped prefixes, physical topology, verified backup/isolated restore/rollback, authorized accounts/fixtures and test window. Do not treat confirmed design decisions as implementation approval. |
 | Source/database changes in this audit | No source/config/database changes; design and project documentation only |
 | Secrets/database | `.env` not read; no API/DB connection or write attempted |
 

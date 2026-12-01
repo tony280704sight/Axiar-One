@@ -1,12 +1,12 @@
 # WEEK 4 — STAGE 2A: ORGANIZATION STRUCTURE — TECHNICAL DESIGN
 
 **Date:** 2026-12-01  
-**Status:** WEEK 4 – STAGE 2A: DESIGN COMPLETION READY FOR OWNER REVIEW  
-**Next stage:** WEEK 4 – STAGE 2B: NOT STARTED  
-**Authority:** Owner-confirmed MVP/tenant direction below is recorded as a decision. Model/API details are proposals until Owner approves Stage 2B.  
+**Status:** STAGE 2A: DESIGN UPDATED WITH OWNER-CONFIRMED REQUIREMENTS – READY FOR OWNER REVIEW
+**Next stage:** WEEK 4 – STAGE 2B: NOT STARTED – NOT AUTHORIZED
+**Authority:** The eight Stage 2A decision groups recorded in Section 25 are Owner-confirmed. Technical implementation details and mechanisms remain proposals unless explicitly confirmed.
 **Scope:** source and document inspection plus design only. No source, configuration, or database was changed; no API, seed, migration, workflow, or external integration was run.
 
-**Revision note (2026-12-01):** clarified mounted API prefixes versus the path seen by the global authorization gate; revised the OrganizationMembership proposal and added a controlled Organization bootstrap/lifecycle proposal. These points remain proposals pending Owner confirmation.
+**Revision note (2026-12-01):** this synchronization records the Owner's eight confirmed decision groups for membership/roles, bootstrap, lifecycle, Department, Position, reporting, authorization and migration/test gates. It does not authorize implementation.
 
 ## Decision and evidence labels
 
@@ -91,24 +91,24 @@ HTTP request
 | `_id` | MongoDB ObjectId; canonical Organization identifier. |
 | `code` | Required normalized stable code; unique. Code format is **OWNER DECISION REQUIRED**. |
 | `name` | Required display name. |
-| `status` | Proposed `active` / `suspended` / `archived`; lifecycle behavior is **OWNER DECISION REQUIRED**. |
+| `status` | Owner-confirmed states: `active`, `suspended`, `archived`. Lifecycle policies are summarized in Section 21; storage, actor resolution and operational controls remain implementation design details. |
 | `settings` | Do not put an unbounded `Mixed` object here. Organization-specific settings should have typed/versioned contracts or remain in an organization-scoped configuration model. |
 | `createdBy`, timestamps | Attribution and normal timestamps; no credentials or secrets. |
 
-**PROPOSED:** exactly one active Organization is provisioned for the MVP by a controlled, one-time installation/bootstrap operation. Do not create the Organization on a read request, public registration, or an unauthenticated “first user wins” path. An ordinary Enterprise Admin may update permitted organization profile fields only after receiving an explicit grant; this design does not create that grant.
+**OWNER-CONFIRMED:** the MVP uses one active Organization and a controlled bootstrap performed only by an authorized operator. Do not create the Organization on a read request, public self-service registration, or an unauthenticated “first user wins” path. Bootstrap alone does not grant business permissions.
 
 ### Proposed Organization Bootstrap and Lifecycle
 
-This is a proposed controlled process, not an existing API or approved operating procedure:
+The control requirements below are **OWNER-CONFIRMED**; the exact technical procedure and operator identity are not implemented or specified by this design:
 
-1. An Owner-authorized deployment operator runs a one-time bootstrap after verifying the target environment and the intended initial User. Do not expose public self-registration, accept an arbitrary client-supplied Organization ID, or use a “first request wins” rule.
-2. Create the single MVP Organization with its approved code/name and `active` status. Make the bootstrap idempotent or fail explicitly if an Organization or bootstrap record already exists; record the operator and outcome in the approved audit trail.
-3. Link the specifically designated, already-provisioned User by creating one active `OrganizationMembership`. Verify the User identity through the separately approved account-provisioning process; do not create or elevate an account implicitly.
-4. Establish the first Enterprise Admin only through an explicit, reviewed role/grant operation under Stage 4. Stage 2A does not define a new meaning for `User.role`, assume that `admin` or `ceo` means Enterprise Admin, or grant business-data access by membership alone. Until Stage 4 defines and authorizes this assignment, bootstrap must not silently confer administrator permissions.
-5. Verify the Organization, membership and separately assigned administrator grant, then write an audit event. Any failed or partial bootstrap must stop safely and require an authorized recovery procedure; never fall back to unscoped access.
-6. If the Organization is suspended, deny normal Organization-scoped requests and fail Organization Context resolution closed. If archived, retain referenced business records and audit history; do not physically cascade-delete them. Reactivation or archival recovery requires a distinct, audited, Owner-approved operation. System Admin status alone does not grant business-data access.
+1. An authorized operator performs initial bootstrap after verifying the target environment and the specifically designated, already-provisioned first User. The operator's exact identity source and technical authority are still to be designed.
+2. Create the single MVP Organization in `active` state and record the bootstrap actor and outcome in the Audit Log. The exact idempotency and partial-failure recovery mechanism remains a technical follow-up.
+3. Link the first User by creating an active `OrganizationMembership`; membership establishes organizational affiliation only and does not grant business permissions.
+4. Assign the first Enterprise Admin through a separate authorized provisioning mechanism with authority checks and Audit Log. The bootstrap operator does not automatically become Enterprise Admin or gain business-data access. Detailed role/grant configuration belongs to Stage 4.
+5. Do not create a public self-service Organization bootstrap flow or infer Enterprise Admin from `admin`, `ceo`, or another legacy role.
+6. Only authorized operators may change Organization lifecycle state. Preserve data when suspending or archiving; archived data/history/Audit Logs are not automatically deleted. Reactivation from Archived requires a controlled special process, authority checks and Audit Log.
 
-The bootstrap operator/identity, audit event contract, partial-failure recovery, first administrator grant, and suspension/archive/reactivation behavior remain **OWNER DECISION REQUIRED**. No bootstrap, account, grant or data change is performed in Stage 2A.
+**Technical follow-up, not a reversal of confirmed decisions:** specify operator identity/authentication, provisioning mechanism, audit event schema, idempotency/rollback and failure recovery, and state validation details. No bootstrap, account, grant or data change is performed in Stage 2A.
 
 ### Proposed `OrganizationMembership`
 
@@ -120,35 +120,39 @@ The bootstrap operator/identity, audit event contract, partial-failure recovery,
 | `createdBy`, timestamps | Membership provenance. |
 | Index | Unique `{ organizationId, userId }`; lookup index by `{ userId, status }`. Do not add a permanent unique active-membership-per-User database index that would block future multiple memberships. |
 
-**PROPOSED for Owner confirmation:** in the MVP, each User belongs to exactly one active Organization, and tenant switching is not available. Resolve the Organization Context from that User's single active server-side membership; do not accept an Organization selection from the client. Enforce the MVP cardinality as an application invariant (no membership or more than one active membership fails closed), while the unique `{ organizationId, userId }` pair permits additional memberships in a future, separately approved multi-tenant phase. This is not a decision to implement future switching now.
+**OWNER-CONFIRMED:** in the MVP, each User has exactly one active OrganizationMembership; tenant switching is not available. Resolve Organization Context from the User's single active server-side membership; do not accept an Organization selection from the client. Missing, inactive, ambiguous or invalid membership fails closed. Keep the membership relation extensible to multiple memberships in a future phase; this does not authorize future switching now.
 
-Preserve the current meaning and storage of `User.role`; do not reinterpret or migrate it as a membership role. Detailed role assignment, including the first Enterprise Admin and whether future grants are attached to a membership, belongs to Stage 4 and requires its own Owner-approved policy.
+**OWNER-CONFIRMED:** preserve the legacy `User.role` field and do not automatically map `admin`, `ceo` or another legacy name to a new role. System Admin is platform-scoped with no implicit enterprise business-data access; Enterprise Admin is scoped to its own Organization. Membership does not grant business permissions. Detailed role/permission configuration belongs to Stage 4.
 
 ## 5. Department Data Model
 
 **PROPOSED:** evolve the existing Department model with:
 
 - Required immutable `organizationId` reference.
-- Required normalized `name`; required `code` if Owner selects a code policy.
+- Required `code`, unique within the Organization; different Organizations may reuse the same code.
+- Required `name`; duplicate names within one Organization are allowed when codes differ.
 - Optional `parentId` reference to Department in the same Organization.
-- Optional `managerEmployeeId` reference to Employee in the same Organization.
+- At most one primary Department manager: an active Employee in the same Organization.
 - Existing description, location, budget/headcount and timestamps, subject to HR/Finance field policy.
-- Explicit lifecycle status; existing `isActive` can be retained during compatibility or migrated to a canonical status in a separate reviewed change.
+- Deactivation sets the Department to Inactive; preserve Department data and Employee relationships.
 
 ### Hierarchy and integrity
 
 - Root Department: no parent; child Department: parent belongs to the same Organization.
 - Reject self-parenting and reject a proposed parent if walking that parent's ancestor chain reaches the Department being updated. Also detect malformed pre-existing cycles when reading/building a tree; do not recurse indefinitely.
+- An inactive Department cannot be selected as a new parent. Parent and child must belong to the same Organization.
+- A Department has at most one primary manager; the manager must be an active Employee in the same Organization. Deactivation does not automatically cascade to children.
 - Department hierarchy is not Employee reporting hierarchy.
 - Apply `organizationId` to every parent/manager/employee existence query; reject cross-Organization references even if the submitted ObjectId exists.
-- Deletion should be soft/inactivation, not hard deletion, while historical or active records reference the Department.
-- Proposed safe behavior: refuse deactivation if active Employees or active child Departments remain; require reassignment/child handling first. Whether inactive historical references permit archival is an **OWNER DECISION REQUIRED**.
+- Deactivation changes the Department to Inactive and preserves existing data and Employee links. Do not cascade deactivation to child Departments; handle each separately. Physical deletion and any historical-data purge are not authorized by this decision.
+- Handling active Employees or existing children after deactivation (for example, whether to block new assignments while retaining current links) is an implementation rule to specify without deleting or moving existing data.
 
 ### Codes and duplicate names
 
-- **PROPOSED:** Department code is unique within an Organization, not globally across all future Organizations. Use normalized uppercase/trimmed values and a compound unique index `{ organizationId, code }`.
+- **OWNER-CONFIRMED:** Department code is mandatory and unique within each Organization; different Organizations may reuse the code. A compound unique index `{ organizationId, code }` is the proposed implementation.
+- Normalization (trim/case folding) and code format are technical details to specify; no exact format was confirmed.
 - Do not use a count-based generator or “find last and increment” without a concurrency-safe sequence.
-- Whether Department names must be unique organization-wide or only among siblings is **OWNER DECISION REQUIRED**. Recommendation for review: case-insensitive uniqueness among siblings, with a separate stable unique code per Organization.
+- **OWNER-CONFIRMED:** Department names may be duplicated within one Organization when codes differ.
 - Existing `code: unique` index must be inventoried and changed only through an approved, collision-checked migration.
 
 ## 6. Position Data Model
@@ -159,26 +163,26 @@ Preserve the current meaning and storage of `User.role`; do not reinterpret or m
 |---|---|
 | `organizationId` | Required Organization reference. |
 | `name` | Required display name. |
-| `code` | Required normalized stable code; unique within Organization. |
+| `code` | Required stable code; unique within Organization. |
 | `description` | Optional description. |
 | `status` | Active/inactive; do not hard-delete a referenced Position. |
 | Audit fields / timestamps | Creator/updater and timestamps; no implicit permission values. |
 
-Employee assignment: add an optional `positionId` reference to Position, constrained to the same Organization. Keep current Employee `position` free text as a legacy value through the transition; do not overwrite or drop it during schema rollout.
+**OWNER-CONFIRMED:** Position code is mandatory and unique within each Organization. Each Employee has one primary Position at a time in the MVP. Preserve the legacy `Employee.position` value; add `positionId` compatibility without automatically deleting or replacing the legacy field.
 
-**PROPOSED compatibility sequence:** expose the Position reference as a distinct field (`positionId`) while retaining the legacy string. Read the selected Position display name first when present, otherwise show the old text. New assignments use `positionId`; legacy text remains available for unresolved records until a reviewed cleanup. Any eventual rename/removal of the string field requires usage inventory and a separate migration/acceptance decision.
+**PROPOSED compatibility sequence:** expose `positionId` while retaining the legacy string. Read the selected Position display name when present, otherwise preserve/show legacy text. New assignments use `positionId`; do not auto-delete or replace unresolved legacy values.
 
-Position name uniqueness (organization-wide versus another grouping), whether an Employee can hold multiple concurrent positions, and whether position changes need effective dates are **OWNER DECISION REQUIRED**.
+**OWNER-CONFIRMED history requirement:** preserve each appointment change with previous Position, new Position, effective start/end dates, actor and reason. A compatible history record is a proposed implementation shape; the Owner has not approved a specific schema or whether history is embedded or separately modeled. Position name uniqueness and non-primary/acting-position semantics remain unresolved.
 
 ## 7. Reporting Structure
 
 Department hierarchy (`Department.parent`) groups departments. Reporting hierarchy (`Employee.manager`) links an employee to a direct manager. They are separate relationships and must not be inferred from each other.
 
-**PROPOSED default data shape:** retain one primary direct manager per Employee using the existing manager reference; do not introduce multiple reporting lines or dotted-line managers without Owner approval. A direct manager is not necessarily the Department manager.
+**OWNER-CONFIRMED:** each Employee has one primary direct manager at a time. The manager may belong to a different Department but must be an active Employee in the same Organization. A direct manager is not necessarily the Department manager.
 
-**PROPOSED validation:** no employee may manage themself; manager must be an active Employee in the same Organization; reject any assignment whose manager chain reaches the employee. Do not assume manager must belong to the same Department—cross-department and matrix-reporting rules are **OWNER DECISION REQUIRED**.
+**OWNER-CONFIRMED validation:** prohibit self-management and reporting cycles; require the manager to be an active Employee in the same Organization. Require an effective start date and prevent overlapping primary-manager relationships. Backdated changes are allowed only through controlled authorization and Audit Log.
 
-**PROPOSED history:** retain effective-dated reporting assignment history (old manager, new manager, effective time, actor, reason) if audit/HR needs historical reporting relationships. Whether this is required for MVP, what reason is mandatory, and whether backdated changes are allowed are **OWNER DECISION REQUIRED**. No history model was found in current source.
+**OWNER-CONFIRMED history requirement:** preserve previous manager, new manager, effective dates, actor and reason. The history schema, date precision/time zone, controlled backdating permission/grant and audit event contract are technical implementation details. No history model was found in current source.
 
 The existing OrgChart should continue to render Department parent-child structure. A separate reporting view can show Employee.manager relationships once the API and field access contract are approved.
 
@@ -214,7 +218,7 @@ The list is a proposed ownership inventory, not proof all these models have been
 
 Current JWT payload contains user ID/role, while `protect` reloads the User. Deriving Organization Context from persisted membership avoids trusting a client-controlled org identifier; membership revocation must take effect on subsequent requests. MVP has no tenant switching. Any future multi-membership context selection requires a separate Owner-approved design and server-side validation against active membership.
 
-`company` in the current Catalog is not proven to mean an Organization boundary. **PROPOSED:** add a distinct `organization` scope meaning all allowed records within the resolved Organization, while `own` and `department` further constrain records inside that mandatory boundary. Keep `organizationId` filtering mandatory regardless of grant scope. Do not silently widen or reinterpret existing `company` grants; migrate/version them only after a catalog review and tests.
+`company` in the current Catalog is not proven to mean an Organization boundary. **OWNER-CONFIRMED DESIGN REQUIREMENT:** use explicit data scopes `organization`, `department`, `self`, and `assigned`; scope grants are always composed with the mandatory server-derived Organization filter. Do not silently widen or reinterpret existing `company` or legacy `own` grants; map/rename them only through an approved catalog review and tests.
 
 ## 9. Permission Mapping
 
@@ -227,7 +231,7 @@ Current permission gate uses prefix mapping, derives actions from HTTP method/pa
 | `organization.organization` | `read`, `update` | `organization` | Allowlist public organization profile fields; never allow writing `_id`, `organizationId`, membership, system security or secret fields. |
 | `organization.department` | `read`, `create`, `update`, `delete`, `assign` | `organization`, `department` | Allowlist name/code/description/status and approved organizational fields; protect parent/manager references and budget as policy requires. |
 | `organization.position` | `read`, `create`, `update`, `delete` | `organization` | Allowlist name/code/description/status; position IDs are not permission grants. |
-| `organization.reporting` | `read`, `assign` | `organization`, `department`, `own` as approved | Only expose approved Employee identity/manager fields; protect HR/PII fields. |
+| `organization.reporting` | `read`, `assign` | `organization`, `department`, `self`, `assigned` as approved | Only expose approved Employee identity/manager fields; protect HR/PII fields. |
 
 **Prefix alignment against current mounts and gate:**
 
@@ -244,7 +248,7 @@ These are not equivalent strings: Section 10 documents public URLs; the Catalog 
 
 Map every mounted method/action before wiring UI. Explicit assignment path segments such as `/assign/manager` should resolve to `assign`; test actual path-to-action results. Do not add an `organization.create` grant to ordinary business roles for MVP provisioning. If an Organization bootstrap API is later required, define a narrowly controlled platform provisioning permission as a separate Owner-reviewed policy.
 
-System Admin is for platform operations and has no implicit Organization data scope. Enterprise Admin is organization-scoped and must not receive cross-Organization access. The Owner has confirmed the separation principle; exact role names, assignment mechanism, organization administration grants, and any break-glass path remain **OWNER DECISION REQUIRED**. Do not infer that existing `admin` or `ceo` grants already implement this model.
+System Admin is for platform operations and has no implicit Organization data scope. Enterprise Admin is organization-scoped and must not receive cross-Organization access. The Owner has confirmed the separation and constrained/audited break-glass principles; exact role names, assignment mechanism, organization-administration grants, audit-reader grants and whether/how a break-glass workflow is enabled remain **OWNER FOLLOW-UP**. Any break-glass workflow must never bypass the Organization boundary. Do not infer that existing `admin` or `ceo` grants already implement this model.
 
 AI Agent authorization is not implemented here. Any future Agent must use the authenticated user's resolved Organization Context and the same resource/action/scope/field checks, with no system-level or cross-Organization bypass.
 
@@ -287,15 +291,13 @@ For every endpoint: map the prefix in the global catalog, verify derived action,
 
 | Rule | Proposed validation |
 |---|---|
-| Organization Context | **MVP proposal for Owner confirmation:** exactly one active membership per User; no tenant switching; fail closed if missing, ambiguous or inactive. |
+| Organization Context | **OWNER-CONFIRMED:** exactly one active membership per User in MVP; no tenant switching; fail closed if missing, ambiguous or inactive. Future multiple-membership extensibility does not authorize switching. |
 | Organization ownership | Server-derived, immutable per request; client-supplied mismatch rejected. |
-| Department name/code | Trim/normalize; required name; code policy and uniqueness scope require Owner confirmation. Compound uniqueness should include `organizationId`. |
-| Department parent | Optional; exists, active if policy requires, same Organization; not self; no descendant cycle. |
-| Department manager | Employee exists and same Organization; active/eligibility and cross-department policy require Owner confirmation. |
-| Department archive | Preserve history; do not physically delete referenced Department; report active Employee/subdepartment references. |
-| Position | Required name and stable normalized code; status enum; same Organization; preserve referenced/inactive positions. Uniqueness grouping requires Owner confirmation. |
-| Employee Position assignment | `positionId` references active Position in same Organization; retain legacy free text through migration. |
-| Reporting manager | No self-reference; same Organization; active manager if confirmed; reject cycle; one primary manager is a proposal, not Owner policy. |
+| Department name/code | Required code, unique within Organization; names may duplicate if codes differ. Exact code format and normalization are implementation details. |
+| Department parent | Optional; same Organization; reject self/cycles; inactive Department cannot be selected as a new parent. Deactivation does not cascade. |
+| Department manager / deactivation | At most one primary manager, active Employee in same Organization. Deactivate without deleting data or child Departments; define handling of current assignments without destructive reassignment. |
+| Position | Required code, unique within Organization; same-Organization references; preserve legacy free-text; one primary Position per Employee at a time; retain appointment history. |
+| Reporting manager | One primary direct manager at a time; active Employee in same Organization; cross-department permitted; reject self/cycles/overlap; retain effective-dated history with actor/reason. |
 | Field / input shape | Validate allowed keys and nested values server-side; reject writable `_id`, `organizationId`, creator/audit fields, and unauthorized sensitive fields. |
 | Pagination / hierarchy reads | Bound depth/size; handle malformed cycles and inaccessible refs without unbounded recursion or unscoped fallback. |
 
@@ -305,9 +307,9 @@ For every endpoint: map the prefix in the global catalog, verify derived action,
 2. **Organization Context:** derive from authenticated persisted membership; never trust body/query/header as the source of authority.
 3. **Query isolation:** include `organizationId` in all database operations, including stats, `$lookup`, populate-backed reads, exports, files and background jobs. An `_id` alone is not an authorization filter.
 4. **References:** reject cross-Organization Department/Employee/Position references on create, update and reassignment.
-5. **Scope composition:** mandatory Organization filter AND (own/department/other approved record scope). A broad role grant does not remove the Organization boundary.
+5. **Scope composition:** mandatory Organization filter AND one of the separately granted `organization`, `department`, `self`, or `assigned` data scopes. A broad role grant does not remove the Organization boundary.
 6. **Field-level policy:** protect Employee PII, salary, Department budgets, settings and populated references; apply redaction to all response shapes, aggregates and exports.
-7. **Admin separation:** System Admin has no implicit business-data grant; Enterprise Admin is constrained to its Organization. Break-glass needs a distinct approved policy, reason, time limit and audit event; none is enabled by this design.
+7. **Admin separation:** System Admin has no implicit business-data grant; Enterprise Admin is constrained to its Organization and explicit grants. Any break-glass path must be separately authorized, constrained and audited, and must never bypass the Organization boundary; whether/how to enable one remains open, and none is enabled by this design. Audit Log reads require a separate permission.
 8. **Audit:** record actor, Organization, action/resource, target, result and approved changed fields for Organization/Department/Position/reporting mutations. Avoid secrets and excessive PII in old/new values. Audit reader access remains governed by its own approved permission.
 9. **AI:** future calls use the initiating user's context and cannot escalate to System Admin or another Organization.
 10. **Failure behavior:** missing membership, catalog map, grant, owner, or same-Organization reference must deny; do not fall back to unfiltered data or pretend success.
@@ -332,12 +334,12 @@ No tests were run for Stage 2A; this is a proposed implementation acceptance pla
 
 ### Unit tests
 
-- Organization Context resolution: one active membership succeeds; no, multiple, suspended membership and inactive Organization fail closed.
+- Organization Context resolution: exactly one active membership succeeds; no, multiple, suspended membership and inactive Organization fail closed.
 - A body/query/header `organizationId` cannot change context; mismatched input is rejected.
 - Permission path/action mapping for every Organization/Department/Position/reporting endpoint; unmapped paths deny.
-- Department self-parent, descendant cycle, cross-Organization parent, missing parent and valid root/child behavior.
-- Position code/name normalization and Employee assignment reference checks.
-- Employee manager self-reference, manager-chain cycle and cross-Organization manager denial.
+- Department mandatory per-Organization code uniqueness; duplicate names with differing codes; self-parent, descendant cycle, cross-Organization parent and inactive-parent rejection; non-cascading deactivation preserves data and Employee relationships.
+- Position code uniqueness per Organization; compatible `positionId` assignment preserves legacy free-text; appointment history records prior/new Position, effective dates, actor and reason.
+- Employee manager self-reference, manager-chain cycle, cross-Organization manager denial, cross-department valid assignment, one-primary constraint, overlap prevention and effective-dated history.
 - Response allowlists redact non-granted fields and populated references.
 
 ### API/integration tests (only with separately authorized isolated fixtures)
@@ -367,16 +369,21 @@ No tests were run for Stage 2A; this is a proposed implementation acceptance pla
 - **OWNER CONFIRMED:** a future AI Agent inherits the end user's permissions.
 - Week 3 default-deny, Resource/Action/Scope, backend enforcement, field-level permission, Audit Log, Finance option B and HR option B remain in force. No decision here reverses or reopens those policies.
 
-### Owner decision required before implementation
+### Owner-confirmed requirements to carry into implementation
 
-1. **Physical tenant-ready storage:** approve the MVP logical Organization key and whether the intended expansion path is shared collections with `organizationId`, database-per-tenant, or a staged choice. The proposal above favors `organizationId` fields but does not choose final deployment topology.
-2. **Membership and role semantics (proposal awaiting confirmation):** confirm one active Organization per User in MVP and no tenant switching; confirm future multi-membership compatibility; preserve current `User.role` meaning; detailed role assignment belongs to Stage 4. Decide how Enterprise Admin is defined and how it relates to existing `ceo` without assuming they are equivalent.
-3. **Organization bootstrap/lifecycle (proposal awaiting confirmation):** approve bootstrap operator and identity verification; initial Organization creation; first User membership; how the first Enterprise Admin is explicitly granted under Stage 4; idempotency/recovery and audit; suspend/archive/reactivation behavior and retained data.
-4. **Department policy:** Department code format; name uniqueness organization-wide vs sibling-only; whether a parent must be active; whether an admin scope includes child departments; manager eligibility; archive behavior when historical Employees reference it.
-5. **Position policy:** name/code uniqueness, multiple/acting positions, assignment effective dates, and behavior when a Position is deactivated while Employees are assigned.
-6. **Reporting policy:** one primary manager vs multiple lines; cross-department manager eligibility; whether Employee reporting history is required; effective dating/backdating and mandatory reason.
-7. **Authorization contract:** approve the candidate `organization.*` resource names/actions/scopes/fields, audit events/readers and any provisioning/break-glass path. Do not provision grants in Stage 2A.
-8. **Migration/test gate:** separately authorize Stage 2B implementation, isolated DB/fixtures and test window after source rollback and backup/restore prerequisites are resolved.
+The eight groups in Section 25 are Owner-confirmed requirements, not implementation evidence: MVP membership/role boundary; controlled Organization bootstrap; Organization lifecycle; Department rules; Position rules/history; reporting rules/history; authorization/data-scope/audit; and backup/rollback/isolated-test gates. Their acceptance tests must be included in the Stage 2B plan.
+
+### Open Owner decisions and technical design follow-ups
+
+1. **Physical tenant-ready storage:** shared collections with `organizationId`, database-per-Organization, or staged topology. The logical boundary is confirmed; physical deployment topology is not.
+2. **Role assignment details (Stage 4):** exact role classes, legacy alias conversions, grant values, where future assignments attach, and privileged-account provisioning. Preserve `User.role`; never infer permissions from labels.
+3. **Bootstrap mechanics:** exact authorized operator identity/authentication, provisioning mechanism, audit schema, idempotency, partial-failure recovery and secure handling of the first Enterprise Admin assignment.
+4. **Organization lifecycle mechanics:** lifecycle permission/operator identities, any dual control, audit schema, in-flight work/notification/integration handling, retention/legal holds, and recovery verification details. The confirmed lifecycle states and access/data safeguards are not open.
+5. **Department implementation details:** code format/normalization, active-employee/child handling after non-cascading deactivation, behavior of existing assignments, and whether permitted record scopes include descendant departments. Uniqueness and core hierarchy/manager rules are confirmed.
+6. **Position implementation details:** name uniqueness, acting/non-primary positions, history schema/precision, and behavior of deactivation while employees hold the position. Code uniqueness, one primary appointment, legacy preservation and history attributes are confirmed.
+7. **Reporting implementation details:** history schema/date precision/time zone; controlled backdating permission, reason validation and audit contract. One primary direct manager, same-Organization active manager, cross-department allowance, cycle prevention and history attributes are confirmed.
+8. **Authorization contract:** exact Resource/Action/Scope/Field catalog identifiers, grants and route mapping; audit-reader permissions; provisioning and any break-glass design. Default Deny, backend enforcement, Organization scoping and explicit admin boundaries remain mandatory.
+9. **Migration and test gate:** source rollback, verified backup/isolated restore, test database/topology, fixtures, cleanup authority and test window. No migration/test writes are authorized by this design.
 
 ### Dependencies
 
@@ -390,15 +397,15 @@ No tests were run for Stage 2A; this is a proposed implementation acceptance pla
 
 This is a proposed sequence only. **Stage 2B has not been authorized or started.**
 
-1. Owner reviews and resolves the decisions above; verify Stage 2B implementation and test authorization separately.
+1. Owner authorizes Stage 2B implementation and test window separately; retain unresolved technical details as explicit design tasks.
 2. Establish source rollback and isolated recovery/test environment. Reconfirm current DB topology, account/fixture cleanup and exact test window without using production.
 3. Approve an organization ownership inventory across models/routes/services/background jobs and approve catalog Resource/Action/Scope/field definitions.
-4. Implement Organization and Membership schemas plus secure bootstrap and context middleware; require context for Organization-owned routes before wiring UI.
-5. Extend Department in place with Organization ownership, scoped query/reference validation, duplicate policy, cycle-safe parent updates, archive behavior and Catalog mapping.
-6. Add Position schema/API and compatible Employee `positionId`; retain legacy free-text position and produce migration/reconciliation tooling only after its separate authorization.
-7. Add reporting assignment validation/history only to the extent Owner decisions approve; do not implement full Employee Management lifecycle (Stage 3).
+4. Implement Organization and Membership schemas plus controlled bootstrap and context middleware; require context for Organization-owned routes before wiring UI. Preserve `User.role`; first Enterprise Admin provisioning must be separate, authorized and audited.
+5. Extend Department in place with Organization ownership, scoped query/reference validation, mandatory per-Organization code uniqueness, duplicate-name allowance, cycle-safe hierarchy, non-cascading deactivation and Catalog mapping.
+6. Add Position schema/API and compatible Employee `positionId`; retain legacy free-text and preserve appointment history. Define the concrete history schema without destructive migration.
+7. Implement one-primary-manager constraints and effective-dated manager history with controlled/audited backdating; do not implement full Employee Management lifecycle (Stage 3).
 8. Add scoped API/UI behavior by reusing Department pages/OrgChart; keep System Admin/Enterprise Admin separation and no implicit data grants.
-9. Run unit tests first, then authorized isolated API tests for allow/deny, cross-Organization IDOR, references, cycles, fields and audit; verify no side effects on denied requests.
+9. Run unit tests first, then authorized isolated API tests for allow/deny, cross-Organization IDOR, spoofed IDs, references, cycles, fields, lifecycle and audit; verify no side effects on denied requests.
 10. Update acceptance evidence and handover. Stage 2 is complete only after Stage 2B has its own approved acceptance; this design report alone does not close it.
 
 ## 18. Server-derived Organization Context and Global Data Scoping
@@ -462,9 +469,9 @@ Mongoose query middleware can help with common query operations, but does not by
 | `manager` | Department Manager candidate | Department/record scope only if an explicit grant and verified Employee/Department relationship permit it | No new grants; otherwise deny | Explicitly granted manager actions within approved scope | Cross-Organization access, unassigned departments, self-approval and sensitive fields unless separately approved | Functional alias maps to `department_manager`; this is not proof of an existing Role or Employee assignment. |
 | `hr` | HR business class candidate | Only scope explicitly granted; do not convert legacy `company` into Organization scope | No new grants; otherwise deny | Explicitly granted HR actions/fields consistent with the confirmed HR policy | Payroll/salary/PII actions outside explicit field/action grants; cross-Organization access | HR Option B remains policy, not source evidence. Stage 4 must define grant and field mapping. |
 | `accounting` | Accounting / Finance business class candidate | Only explicit approved Finance scope | No new grants; otherwise deny | Only explicit Finance actions; read does not imply create, pay, approve, export or execute | Payment writes, approval, self-approval, payroll and cross-Organization access unless separately granted | Do not provision persisted Accounting grants based on the name; preserve Finance Option B and Maker–Checker. |
-| `sales` | Sales Employee candidate | `own`/`assigned` only if explicitly granted and record relationships are verified | No new grants; otherwise deny | Explicit Sales/CRM actions only | Company-wide or Organization-wide data, Finance/HR and cross-Organization access by role name | Functional alias maps to `sales_employee`; exact Role and assignments are NOT VERIFIED. |
+| `sales` | Sales Employee candidate | `self`/`assigned` only if explicitly granted and record relationships are verified | No new grants; otherwise deny | Explicit Sales/CRM actions only | Company-wide or Organization-wide data, Finance/HR and cross-Organization access by role name | Functional alias maps to `sales_employee`; exact Role and assignments are NOT VERIFIED. |
 | `payroll_operator` | Payroll-specific class candidate | No scope until Owner-approved Stage 4 policy | Deny new access | Only future explicit, validated actions | Approve/pay/export or sensitive payroll fields without separate grant; cross-Organization access | Present in the functional alias constant but not an enum in `User.role`; actual stored use NOT VERIFIED. |
-| `user`, `employee` | Basic Employee/User candidate | No scope by default; any `own` scope must be explicitly granted and linked | Deny new Organization resources | Explicit self-service actions only if approved and granted | Department/company-wide data, HR sensitive fields, approvals and cross-Organization access | Both aliases map to `employee`; do not assume an Employee record or User–Employee link exists. |
+| `user`, `employee` | Basic Employee/User candidate | No scope by default; any `self` scope must be explicitly granted and linked | Deny new Organization resources | Explicit self-service actions only if approved and granted | Department/company-wide data, HR sensitive fields, approvals and cross-Organization access | Both aliases map to `employee`; do not assume an Employee record or User–Employee link exists. |
 | No confirmed legacy alias for Enterprise Admin | Enterprise Admin as a separate Organization-scoped class | One active Organization only, after explicit membership and grant | Default Deny until Stage 4 mapping and grants are approved | Only explicit Organization-scoped actions/fields | System administration and cross-Organization data; no implicit full access | Do not map `ceo` or another legacy value automatically; Owner defines assignment and grants in Stage 4. |
 | Any other / unmapped value | Unmapped legacy role | None for new Organization resources | **Default Deny** | None until Owner-approved mapping and valid grant | All new Organization resources/actions and any scope inferred from role name | Do not rewrite unknown values during migration; inventory with a protected, authorized read-only process before Stage 4. |
 
@@ -476,7 +483,7 @@ Future relationship proposal: `User` remains the global identity; `OrganizationM
 |---|---|---|---|
 | User is locked (`isActive=false`) while Organization is active | Do not resolve context for business requests after authentication rejects the User. | Current `protect` reloads the User and rejects inactive Users on each protected request; an existing JWT/local-storage token does not override this. | Membership remains unchanged. Reactivation does not create a grant or membership. |
 | Membership is revoked or becomes inactive | Next request finds no eligible membership and fails closed before organization-owned data access. | Re-evaluate persisted membership; do not trust a previously cached permission/context. | Preserve business records and audit the membership change; restoration requires an explicit authorized action. |
-| User has no or multiple active memberships in MVP | No valid context; deny organization-owned operations. | Proposed MVP invariant is exactly one active membership per User; no tenant switching. Ambiguity is an error, not a selection prompt or fallback. | Resolve through controlled membership administration; do not alter data scope automatically. |
+| User has no or multiple active memberships in MVP | No valid context; deny organization-owned operations. | **OWNER-CONFIRMED MVP invariant:** exactly one active membership per User; no tenant switching. Ambiguity is an error, not a selection prompt or fallback. | Resolve through controlled membership administration; do not alter data scope automatically. |
 | User changes Organization in a future release | Not supported in MVP. | Future transfer must be an authorized server-side revoke/assign workflow, with no arbitrary client selector; re-evaluate session/token after transfer. | Cross-Organization data ownership transfer, historical records and audit are separate Owner decisions. |
 | Session or permission cache outlives a role/membership/org change | Resolve current persisted membership and Organization on every request; do not reuse cached context. | Current identity is reloaded and Role lookup is per request. Do not cache Organization Context or grants initially; future caching needs fresh version/revocation validation and fail-closed behavior. | Define TTL, revocation latency and invalidation acceptance before caching. |
 | User is reactivated | Resolve current active membership and Organization afresh. | Reactivation of `isActive` alone restores no prior or new permissions; require valid membership and current explicit grants. | Retain history; no automatic role or membership recreation. |
@@ -486,19 +493,19 @@ Current evidence: `protect` reloads User and checks `isActive`; the RBAC middlew
 
 ## 21. Organization Lifecycle and State Transitions
 
-The state machine and actor names below are **proposals for Owner decision**, not active controls. No System Admin, Enterprise Admin or other role receives lifecycle authority merely by its name.
+The three lifecycle states and the access/data safeguards below are **OWNER-CONFIRMED**. They are design requirements only; current source does not implement Organization lifecycle enforcement. No System Admin, Enterprise Admin or other role receives lifecycle authority merely by its name. State-changing actors need a distinct authorized operator/permission and every transition must be audited.
 
 | Current State | Action / Event | Next State | Authorized Actor | Access Behavior | Data Behavior | Audit Event | Recovery |
 |---|---|---|---|---|---|---|---|
-| Active | Normal operation | Active | Authenticated User with valid active membership and explicit grants | Apply normal Resource/Action/Scope/Field checks and mandatory Organization scope | Read/write only within authorized scope | Existing approved business audit policy; Organization context attached where relevant | No recovery needed |
-| Active | Suspend request approved | Suspended | **Owner decision required:** designate a separate Organization lifecycle permission/operator; no implicit System Admin or Enterprise Admin bypass | Deny ordinary business requests for Enterprise Admin and all Users. System Admin may perform platform/lifecycle metadata operations only if separately granted; no business-data access | Preserve data. Proposed: stop new org jobs/outbound integration dispatch; handling of in-flight operations, queued notifications and external side effects is pending policy | Required: `organization.suspended` with actor, reason, timestamp, prior/next state and correlation ID; audit access separately controlled | Reactivation only by explicitly authorized actor and policy |
-| Active | Archive request | Archived, or Suspended first | **Owner decision required:** direct Active→Archived allowed or require suspension/prechecks | No normal business access; Enterprise Admin cannot bypass. System Admin has no implicit business-data access | Retain records/history; no cascade delete. Retention and legal hold rules require Owner decision | Required: `organization.archived`, reason and state transition | Restore path and eligibility require explicit approval |
-| Suspended | Reactivate request | Active | **Owner decision required:** explicit reactivation authority; consider Maker–Checker where the approved policy requires it | Resume only after status and grants are revalidated; no stale session/cache | Preserve records; safely resume only approved jobs/integrations after state check | Required: `organization.reactivated` and reason | Revalidate Organization, memberships, grants and queued work before enabling |
-| Suspended | Archive request approved | Archived | **Owner decision required:** lifecycle actor and any preconditions | Ordinary business access remains denied | Preserve data; stop new processing and retain queued records per approved policy | Required: `organization.archived` | Any restoration is a separate approved operation |
-| Archived | Ordinary request / attempted bypass | Archived | No business actor may override; lifecycle operator may only act under a distinct approved recovery policy | Deny all ordinary business operations. Enterprise Admin cannot bypass. System Admin cannot access business data by status or role alone | Read-only retention for audit/retention processes only if separately authorized; no deletion inferred from Archived | Record denied attempts when logging policy permits; all lifecycle actions audited | Restore/reactivate only if Owner approves a defined, audited recovery route; otherwise terminal for business operations |
-| Archived | Restore/reactivation request | Active or Suspended only if Owner-approved transition exists | **Owner decision required:** named lifecycle authority and any dual control | Keep denied until the transition completes and state is rechecked | Retain original data; no reset, recreation or data loss implied | Required: `organization.restored` / `organization.reactivated`, actor, reason and before/after state | Recovery procedure, validation and backup/restore dependency must be approved first |
+| Active | Normal operation | Active | User with current active membership and explicit grants | Enforce Resource/Action/Scope/Field grants and mandatory Organization scope | Read/write only within granted scope | Existing approved business audit policy with Organization context | Not applicable |
+| Active | Suspend Organization | Suspended | Explicitly authorized lifecycle operator; no implicit System Admin/Enterprise Admin authority | Block ordinary business operations for all Users, including Enterprise Admin. System Admin may access only separately authorized platform/lifecycle metadata, never business data by role alone | Preserve all data. Stop or prevent ordinary business processing; revalidate Organization state for jobs, notifications and external integrations | Required state-change Audit Log with actor, reason and before/after state | Reactivate only through an authorized, audited transition |
+| Active | Archive Organization (direct vs. suspend-first sequence requires implementation detail) | Archived only when the approved transition path is satisfied | Explicitly authorized lifecycle operator | Deny ordinary business operations; Enterprise Admin cannot bypass. System Admin has no implicit business-data access | Retain data and history for applicable audit/retention policy; no deletion or cascade is implied | Required state-change Audit Log with actor, reason and before/after state | Reactivation only through controlled special recovery, authority checks and Audit Log |
+| Suspended | Reactivate Organization | Active | Explicitly authorized lifecycle operator | Restore ordinary access only after current status, membership and explicit grants are revalidated | Preserve data; resume work only after state checks | Required state-change Audit Log with actor, reason and before/after state | Revalidate memberships, grants, jobs and integrations before resuming |
+| Suspended | Archive Organization | Archived | Explicitly authorized lifecycle operator | Ordinary business access remains denied | Preserve data and history; no physical delete | Required state-change Audit Log with actor, reason and before/after state | Controlled special recovery only |
+| Archived | Ordinary request or attempted bypass | Archived | No business actor can override; recovery operator has no implied business access | Deny ordinary business operations. Enterprise Admin cannot bypass Archived. System Admin cannot access business data by status or role alone | Retain data/history according to approved policy; Archived is not deletion | Record denied attempts where logging policy permits; audit every lifecycle action | No ordinary recovery path |
+| Archived | Controlled reactivation request | Active, only through special process | Explicitly authorized recovery/lifecycle operator with authority checks | Keep ordinary access denied until reactivation completes and current membership/grants are revalidated | Retain existing data/history; do not recreate or reset it | Required state-change Audit Log with actor, reason and before/after state | Special controlled and audited process; no automatic recovery |
 
-For suspended/archived Organizations, the fail-closed proposal applies to synchronous APIs, scheduled jobs, background workers, notifications and outbound integrations. Existing code has no verified Organization state awareness or per-Organization job/integration dispatch controls. Pause/cancel/retry semantics, treatment of already-sent notifications, retention, legal holds, allowed administrative metadata access and whether Archived can be restored remain **OWNER FOLLOW-UP**; do not implement from this table alone.
+**Owner Follow-up / technical design:** specify the lifecycle permission/resource and operator identity, any dual-control requirement, audit event schema/read policy, and whether state transitions require reason codes or additional preconditions. For Suspended/Archived organizations, define pause/cancel/retry semantics for in-flight and queued jobs, notifications already sent, and external integrations; current source has no verified Organization-aware dispatch controls. Define retention/legal-hold and recovery verification details. These open mechanics do not reopen the confirmed access, data-preservation, role-boundary, or audit requirements.
 
 ## 22. Organization-owned Data Inventory
 
@@ -524,23 +531,22 @@ This table covers all **123 model-registration declarations across 99 model file
 
 ## 23. Owner Follow-up Register
 
-Each item remains open unless explicitly identified above as an existing Owner-confirmed direction. Options are alternatives for review, not recommendations silently approved.
+The following are **open Owner decisions or technical design follow-ups**. The eight requirements confirmed by Owner are recorded in Section 25 and are not listed as pending approval.
 
-| Undecided issue | Feasible options | Technical/security impact | Stage affected | Owner approval required |
+| Open issue | Feasible options / unresolved detail | Technical/security impact | Stage affected | Owner follow-up |
 |---|---|---|---|---|
-| Long-term database topology | Shared collections with Organization key; database-per-Organization; staged logical key then topology decision | Query/index blast radius, backup/restore, migrations, operations and isolation guarantees | 2B and later platform operations | Select target or define the evidence gate for deferring the choice |
-| `organizationId` storage naming and canonical model registry | Mongoose camelCase path; persisted snake_case; explicit mapping; canonical schema per duplicate model | Inconsistent filters/aliases create bypasses; duplicate `Event` import can disagree on schema | 2B and migration | Approve one physical field name and canonical model resolution |
-| MVP and future Membership cardinality | Exactly one active membership/User in MVP with future multiple; or another explicit rule | Ambiguity can cause tenant selection or cross-scope access; unique index choice may constrain expansion | 2B, Stage 4 | Confirm the one-active/no-switch proposal and future multi-membership boundary |
-| Role placement and legacy mapping | Keep global User role; add membership-level assignment; separate platform identity; map legacy aliases in Stage 4 | Role escalation, stale grants, unclear Enterprise Admin boundary | Stage 4, with prerequisite design in 2B | Approve role classes, actor assignment, aliases and exact grants; do not infer from names |
-| Bootstrap authority and first admin | Owner-authorized offline operator; separately permissioned platform process; other reviewed mechanism | First-user takeover, stranded Organization, unauthorized privilege elevation | 2B and Stage 4 | Identify operator, verify initial User, authorize first Enterprise Admin grant, recovery and audit |
-| Organization state transitions | Direct archive vs suspend-first; restore vs terminal archive; one- or two-person approval | Availability, residual jobs, recovery, legal retention and admin bypass risk | 2B and operations | Approve actors, preconditions, transitions, access, recovery and audit contract |
-| Department code/name uniqueness and archive | Organization-wide vs sibling-only uniqueness; immutable code vs rename; archive/reference handling | Collision/index migration, tree consistency and historical Employee references | 2B | Select uniqueness, parent and archive policies |
-| Position uniqueness/cardinality | Unique code/name per Organization; multiple/acting positions; effective-dated assignments | Employee mapping, historical records and duplicate master data | 2B / Stage 3 | Select uniqueness, many-position rules and history/effective dates |
-| Reporting hierarchy/history | One manager vs multiple lines; current pointer vs effective-dated history; cross-department policy | Cycle prevention, approval chain correctness, HR data exposure and auditability | 2B / Stage 3 / Stage 5 | Define allowed relationships, history and self-approval interaction |
-| Authorization contract, audit readers and break-glass | Candidate resources/actions/scopes/fields; no break-glass vs separately time-limited audited access | Default-deny behavior, field leakage, catalog compatibility and emergency access | 2B / Stage 4 / audit work | Approve each grantable resource/action/scope/field, audit readers and any break-glass policy |
-| Organization-owned inventory and shared references | Organization-own every business master; allow selected immutable shared reference data; split system/org configs | Unscoped references, integration secrets, data duplication and reporting leakage | 2B + phased modules | Approve canonical ownership per inventory row before making routes available |
-| Membership revocation and in-flight work | Request-bound check; recheck at commit; transaction/lease/revocation version | Race between revocation and write; Mongo topology affects atomicity | 2B and test/recovery prerequisites | Define revocation latency, in-flight behavior and accepted consistency guarantee |
-| Migration, backup, rollback and test authorization | Isolated staged backfill with dry-run/restore; defer until topology/recovery gates pass | Misassigned legacy records, partial ownership migration and irreversible data exposure | 2B and Stage 7 testing | Authorize environment, backup/restore proof, model inventory, reconciliation, fixtures and test window |
+| Long-term database topology | Shared collections with Organization key; database-per-Organization; staged logical key then topology decision | Query/index blast radius, backup/restore, migrations and isolation guarantees | 2B and platform operations | Select target or define evidence gate for deferring topology |
+| Canonical field/model registry | Persisted `organizationId` vs mapped naming; resolve duplicate model registrations (including `Event`) | Inconsistent filters or schemas may bypass shared scoping | 2B and migration | Approve physical naming and canonical model registry |
+| Role placement and detailed grants | Keep `User.role` legacy; decide future role assignment principal/location and exact grants in Stage 4 | Role escalation, stale grants and privilege boundary | Stage 4, prerequisite contract in 2B | Define assignment and explicit grant policy; do not infer from names |
+| Bootstrap implementation | Operator identity/authentication; provisioning mechanism; audit schema; idempotency and recovery | First-user takeover, stranded Organization, privilege elevation | 2B / Stage 4 | Specify authorized operator and safe, audited failure/recovery flow |
+| Lifecycle implementation | Lifecycle permission/operator identity, optional dual control, audit schema, queued/in-flight work, retention and recovery checks | Residual side effects, unsafe recovery, audit/retention gaps | 2B / operations | Detail mechanisms while preserving confirmed state/access/data rules |
+| Department operational edge cases | Code format/normalization; existing employee assignments and new assignment behavior after deactivation; descendant scope semantics | Index collisions, orphaned links, unexpected access expansion | 2B / Stage 3 | Specify implementation constraints without deleting/moving retained data |
+| Position operational details | Name uniqueness, acting/non-primary positions, history schema and deactivation behavior | Ambiguous legacy mapping, incorrect current/history records | 2B / Stage 3 | Specify details without weakening confirmed code/primary/history requirements |
+| Reporting history implementation | Effective-date precision/time zone; reason validation; controlled backdating permission and audit event | Overlapping manager records, incorrect approval chains or audit gaps | 2B / Stage 3 / Stage 5 | Specify implementation contract consistent with confirmed rules |
+| Authorization and audit identifiers | Exact Resource/Action/Scope/Field catalog identifiers, route mappings, audit readers and any constrained break-glass workflow | Default-deny gaps, field leakage or emergency-access bypass | 2B / Stage 4 | Define explicit grants and separately authorized audit access |
+| Shared/reference data ownership | Canonical Organization/system/shared ownership for each inventory row | Cross-Organization references, secrets leakage and report contamination | 2B plus phased modules | Approve ownership per model before exposing its routes |
+| Revocation and in-flight consistency | Per-request recheck; commit-time recheck; version/lease strategy | Race between membership revocation and writes; Mongo topology dependency | 2B / test readiness | Define consistency guarantee and testable revocation latency |
+| Migration and test prerequisites | Backup/isolated restore evidence, rollback, isolated topology, fixtures, cleanup authority and test window | Misassigned legacy records, partial migration or irreversible exposure | 2B / Stage 7 | Resolve readiness gates and authorize migration/test actions separately |
 
 ## 24. Acceptance Criteria for This Design and Future Tests
 
@@ -550,12 +556,27 @@ This is a test plan only; none of these tests were run in this documentation rev
 - Authorization tests: missing/unknown role mapping, missing grant, wrong catalog version, missing/ambiguous/inactive membership and inactive Organization all deny by default; System Admin and Enterprise Admin have no implicit business-data bypass.
 - CRUD matrix: read/list/detail/count, create, update/assign and delete/archive are scoped; create rejects spoofed `organizationId`/`organization_id`; update cannot transfer ownership; IDOR against another Organization returns no data and performs no mutation.
 - Query-path tests: aggregation root and nested lookup/union pipelines, populate, bulk writes, counts, exports and raw access guardrails cannot cross Organization boundaries. Include every registered Organization-owned model and high-risk aggregate identified in the inventory.
-- Lifecycle tests: Active/Suspended/Archived transitions enforce approved actor, access and audit; jobs, notifications and integrations do not execute for inactive Organizations; recovery is explicitly authorized.
+- Lifecycle tests: Active/Suspended/Archived transitions enforce authorized actors, business-access blocking, data retention and Audit Log; jobs, notifications and integrations are revalidated; Archived reactivation follows controlled recovery.
 - Session/revocation tests: lock User, revoke Membership, deactivate Organization and revoke grants between requests; the next request must use fresh persisted state and deny. Test concurrent in-flight writes against the separately approved consistency policy.
-- Legacy role tests: table mappings require approved explicit grants; names alone never grant; unknown role and `ceo`/`admin` ambiguity remain deny for new Organization resources.
-- Audit tests: every approved lifecycle/membership mutation records actor, Organization, action, reason and before/after state with field redaction; audit read is separately authorized.
+- Legacy role tests: preserve `User.role`; table mappings require approved explicit grants; names alone never grant; unknown role and `ceo`/`admin` ambiguity remain deny for new Organization resources.
+- Audit tests: every approved lifecycle/membership/Department/Position/reporting mutation records actor, Organization, action, reason and before/after state with field redaction; audit read is separately authorized and any break-glass path is constrained, audited and cannot bypass Organization boundaries.
 
 No DB, persisted User/Role data, API or external service was queried or changed for this design completion. Existing tests only cover selected default-deny/RBAC/field-helper behavior; Organization context, membership lifecycle, global data scoping, Organization state transitions and cross-Organization isolation have no verified test coverage in the inspected source.
 
-**WEEK 4 – STAGE 2A: DESIGN COMPLETION READY FOR OWNER REVIEW**  
-**WEEK 4 – STAGE 2B: NOT STARTED**
+## 25. Owner-Confirmed Decision Register (Documentation Sync)
+
+The following requirements were confirmed by Owner for this design revision. They are policy/design acceptance criteria, **not evidence of implementation or permission grants**.
+
+| # | Owner-confirmed group | Confirmed requirement | Implementation boundary / evidence needed |
+|---:|---|---|---|
+| 1 | Membership and legacy role boundary | MVP has exactly one active OrganizationMembership per User and no tenant switching; keep future multiple-membership extensibility. Preserve current `User.role` meaning. Membership alone grants no business permissions. System Admin and Enterprise Admin remain distinct and scoped; detailed role assignment belongs to Stage 4. | Resolve Organization from persisted membership; fail closed for absent/ambiguous/inactive context. Do not equate `admin`, `ceo` or other legacy labels with full access. |
+| 2 | Controlled Organization bootstrap | Authorized operator only; no public self-service bootstrap. Link the first pre-provisioned User, and set up the first Enterprise Admin separately through authorized provisioning with authority checks and Audit Log. Bootstrap operator receives no implicit administrator or business-data access. | Specify operator identity, provisioning and partial-failure recovery; verify every grant explicitly. No bootstrap/data changes in Stage 2A. |
+| 3 | Organization lifecycle | Active permits only current explicit grants. Suspended blocks ordinary business operations but preserves data. Archived blocks ordinary operations, preserves records/history for audit policy and is not deletion. No implicit Enterprise Admin or System Admin business-data bypass. Reactivation from Archived requires controlled special recovery, authority checks and Audit Log. | Check synchronous APIs and revalidate jobs/notifications/integrations; define execution/queue details. Audit every state change. |
+| 4 | Department rules | Code mandatory and unique per Organization; names may duplicate if codes differ. Parent/child same Organization; reject self-parent/cycles; inactive Department cannot be selected as a new parent. One primary Department manager, active Employee in same Organization. Deactivate without data deletion or cascading to children. | Build scoped validation and safe non-cascading lifecycle handling; preserve existing Employee links/data. Exact code normalization and post-deactivation assignment behavior remain technical details. |
+| 5 | Position and appointment history | Code mandatory and unique per Organization. One primary Position per Employee at a time. Keep legacy `Employee.position` compatible; do not automatically delete or replace it. Preserve appointment history: previous/new Position, effective dates, actor and reason. | Add compatible reference/history design; do not run migration or discard unmatched free text. Exact history schema and Position name/acting-position policy remain open. |
+| 6 | Reporting relationship and history | One primary direct manager at a time; active Employee in same Organization; cross-department manager allowed. Prevent self-management/cycles. Preserve history with effective dates, actor and reason. Backdating only with controlled authorization and Audit Log. | Enforce non-overlap and validate each chain; specify history precision, backdating permission, reason validation and audit contract. |
+| 7 | Authorization and data isolation | Server-derived Organization Context; never trust client `organization_id`/`organizationId`. Shared global enforcement, not controller-by-controller convention. Default Deny, backend enforcement, Resource/Action/Scope, Data Scope, Field-level Permission and Audit Log. Audit Log reads separately authorized; break-glass constrained/audited with no cross-Organization bypass. | Test CRUD, aggregations, populate, bulk/raw paths and background work. Grant exact scopes (`organization`, `department`, `self`, `assigned`) explicitly; no admin-name bypass. |
+| 8 | Migration, rollback and test gate | Before migrations: verified backup and isolated restore, rollback plan, and comprehensive testing in an isolated environment. Stage 2B requires separate explicit authorization. | Do not seed, migrate, write data or run side-effect tests until prerequisites and exact scope are approved. Preserve test/restore evidence. |
+
+**WEEK 4 – STAGE 2A: DESIGN UPDATED WITH OWNER-CONFIRMED DECISIONS – READY FOR OWNER REVIEW**
+**WEEK 4 – STAGE 2B: NOT STARTED – NOT AUTHORIZED**

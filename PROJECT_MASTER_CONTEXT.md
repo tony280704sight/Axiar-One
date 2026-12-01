@@ -121,8 +121,11 @@ React SPA (Vite)
 - **OWNER CONFIRMED (2026-12-01):** MVP serves one enterprise; organization data boundary is required from the start; future Multi-tenant expansion is required; full Multi-tenant is outside MVP.
 - **VERIFIED SOURCE SCAN:** current `User`, `Employee` and `Department` contracts do not establish an Organization Context or consistent organization key; global middleware does not enforce organization-scoped queries. See [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md).
 - **NOT IMPLEMENTED (current source evidence):** no verified Organization/Membership model, tenant resolver, tenant-aware authorization, consistent tenant keys, tenant-scoped queries or cross-organization test coverage.
-- **PROPOSED, not approved for implementation:** Organization identity plus organization-owned record keys and server-derived membership context. The design intentionally does not choose shared database versus database-per-tenant.
-- **OWNER DECISION REQUIRED before Stage 2B:** physical topology, exact membership/role semantics and organization/bootstrap lifecycle.
+- **OWNER CONFIRMED for Stage 2A design:** exactly one active OrganizationMembership/User in MVP, no tenant switching, future multiple-membership extensibility; preserve `User.role`, membership does not grant business permission, and detailed role configuration is Stage 4. Bootstrap is controlled by an authorized operator, with the first Enterprise Admin separately provisioned and audited.
+- **OWNER CONFIRMED for Stage 2A design:** Organization lifecycle is Active/Suspended/Archived with ordinary business access blocked for Suspended/Archived, data/history retained, explicit authority and Audit Log; archived recovery is a controlled special process. Department, Position and reporting constraints/history are documented in Section 25 of the design.
+- **OWNER CONFIRMED security/test gate:** Organization Context is server-derived and enforced through a shared backend boundary; client organization IDs are untrusted; Default Deny, Resource/Action/Scope/Field permissions and separately authorized Audit Log reads remain required. Backup/isolated restore, rollback and comprehensive isolated testing precede migrations; Stage 2B requires separate explicit authorization.
+- **PROPOSED, not implemented:** Organization identity plus organization-owned record keys and server-derived membership context. The design intentionally does not choose shared database versus database-per-tenant.
+- **OWNER FOLLOW-UP before implementation:** physical topology, exact role/grant contract, bootstrap/lifecycle mechanics, remaining Department/Position/reporting implementation details, shared-reference ownership and migration/test prerequisites. Confirmed business requirements must not be reopened or treated as implemented.
 
 ## 12. AI Agent Direction
 
@@ -140,7 +143,7 @@ React SPA (Vite)
 ## 14. Development Principles
 
 1. Default deny; backend là enforcement point.
-2. Phân biệt System Admin với quyền quản trị nghiệp vụ; không mặc định quyền dữ liệu từ tên role.
+2. Phân biệt System Admin với quyền quản trị nghiệp vụ; không mặc định quyền dữ liệu từ tên role hoặc OrganizationMembership.
 3. Permission theo Resource / Action / Scope; field-level protection khi có dữ liệu nhạy cảm.
 4. Maker–Checker, cấm self-approval và Audit Log cho hành động nhạy cảm.
 5. AI Agent tương lai chỉ hành động trong quyền của user và cần audit/confirmation phù hợp.
@@ -152,7 +155,7 @@ React SPA (Vite)
 
 - **CONFIRMED:** nền tảng doanh nghiệp tập trung, quản lý trước, AI/automation sau; target multi-tenant là định hướng tương lai.
 - **INFERRED MVP candidates:** Authentication/Role, Organization/Department/Employee, CRM và task cơ bản, Finance/HR permissions, audit và reports có scope.
-- **NEEDS VERIFICATION:** danh sách module MVP, acceptance criteria theo module, physical tenant topology and organization/membership lifecycle. First-release business scope is confirmed as one enterprise.
+- **NEEDS VERIFICATION:** danh sách module MVP, acceptance criteria theo module and physical tenant topology. Organization/membership lifecycle requirements are Owner-confirmed in the Stage 2A design; implementation is not verified.
 - Module Marketing, E-commerce, Logistics, BI mở rộng, payroll/tax nâng cao, n8n và nhiều tính năng khác có source; không mặc định nằm trong MVP. Xem [`reports/ISSUE_TRACKER.md`](../../reports/ISSUE_TRACKER.md) và [`reports/MODULE_INVENTORY.md`](../../reports/MODULE_INVENTORY.md).
 
 ## 16. Current Project Status
@@ -162,7 +165,7 @@ React SPA (Vite)
 - **Week 3:** OD-01–OD-28 được Owner xác nhận approved (28/28). P0 Permission Catalog/Task/Finance read có kết quả giới hạn; trạng thái là **ACCEPTANCE READY FOR OWNER REVIEW**, không phải Owner nghiệm thu cuối.
 - **Week 3 readiness:** báo cáo readiness ghi implementation/test gate bị block bởi recovery, topology transaction, test identities/fixtures và authorization prerequisites. Phải phân biệt gate này với test PASS bounded của P0 Phase 1.
 - **Outstanding:** 65 prefixes unmapped (trong 85 router mounts; `/api/auth` là exempt mount và `/api/auth/users` có mapping nested), persisted Role allow-path, Task transition/comments, Finance approval/self-approval, full API matrix, ProjectTask scope, sensitive HR/payroll/finance, audit coverage, and Organization/tenant implementation.
-- **Week 4:** Stage 1 Configuration Audit complete; Stage 2A design completion is ready for Owner review; Stage 2B implementation has not started. See [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md) and [`PROJECT_PROGRESS.md`](PROJECT_PROGRESS.md).
+- **Week 4:** Stage 1 Configuration Audit complete; Stage 2A design updated with Owner-confirmed requirements and ready for Owner review; Stage 2B implementation has not started and is not authorized. See Section 25 of [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md) and [`PROJECT_PROGRESS.md`](PROJECT_PROGRESS.md).
 - Nguồn điều phối: [`PROJECT_PROGRESS.md`](PROJECT_PROGRESS.md), [`ISSUE_TRACKER.md`](ISSUE_TRACKER.md), quyết định gốc [`reports/OWNER_DECISIONS_WEEK_3.md`](../../reports/OWNER_DECISIONS_WEEK_3.md).
 
 ## Audit Coverage & Limitations
