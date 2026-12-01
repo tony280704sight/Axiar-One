@@ -1,9 +1,11 @@
 # WEEK 4 — STAGE 2A: ORGANIZATION STRUCTURE — TECHNICAL DESIGN
 
 **Date:** 2026-12-01  
-**Status:** Stage 2A design complete; Stage 2B implementation NOT STARTED  
+**Status:** Stage 2A design revision complete; awaiting final Owner review; Stage 2B implementation NOT STARTED  
 **Authority:** Owner-confirmed MVP/tenant direction below is recorded as a decision. Model/API details are proposals until Owner approves Stage 2B.  
 **Scope:** source and document inspection plus design only. No source, configuration, or database was changed; no API, seed, migration, workflow, or external integration was run.
+
+**Revision note (2026-12-01):** clarified mounted API prefixes versus the path seen by the global authorization gate; revised the OrganizationMembership proposal and added a controlled Organization bootstrap/lifecycle proposal. These points remain proposals pending Owner confirmation.
 
 ## Decision and evidence labels
 
@@ -32,7 +34,7 @@ The following source was re-read after Stage 1; conclusions below are based on c
 
 ### Confirmed source gaps and limits
 
-- `/departments` is mounted in [`server/index.js`](../../server/index.js), but has no matching entry in `API_RESOURCE_BY_PREFIX` in `permissionCatalog.js`. The global gate therefore denies the path before the Department router runs. This is a static path-map conclusion; no request was sent.
+- The public Department mount is `/api/departments` in [`server/index.js`](../../server/index.js). `apiAuthorization` is mounted at `/api` before the routers and calls the Catalog mapper with `req.path`; inside that mounted middleware, the lookup path is `/departments`. There is no matching `/departments` entry in `API_RESOURCE_BY_PREFIX` in [`server/security/permissionCatalog.js`](../../server/security/permissionCatalog.js), so the global gate denies the request before the Department router runs. This is a static source conclusion; no request was sent.
 - The Department route's own `protect`/`requirePermission`/`departmentScope` middleware does not replace the global mapping requirement.
 - Department codes use `unique: true` and a collection-wide “last code + 1” generation hook; names are indexed but not unique. The code generator does not express an organization-level sequence.
 - Department parent is a self-reference. No check prevents setting a Department as its own parent or moving it under one of its descendants.
@@ -94,6 +96,19 @@ HTTP request
 
 **PROPOSED:** exactly one active Organization is provisioned for the MVP by a controlled, one-time installation/bootstrap operation. Do not create the Organization on a read request, public registration, or an unauthenticated “first user wins” path. An ordinary Enterprise Admin may update permitted organization profile fields only after receiving an explicit grant; this design does not create that grant.
 
+### Proposed Organization Bootstrap and Lifecycle
+
+This is a proposed controlled process, not an existing API or approved operating procedure:
+
+1. An Owner-authorized deployment operator runs a one-time bootstrap after verifying the target environment and the intended initial User. Do not expose public self-registration, accept an arbitrary client-supplied Organization ID, or use a “first request wins” rule.
+2. Create the single MVP Organization with its approved code/name and `active` status. Make the bootstrap idempotent or fail explicitly if an Organization or bootstrap record already exists; record the operator and outcome in the approved audit trail.
+3. Link the specifically designated, already-provisioned User by creating one active `OrganizationMembership`. Verify the User identity through the separately approved account-provisioning process; do not create or elevate an account implicitly.
+4. Establish the first Enterprise Admin only through an explicit, reviewed role/grant operation under Stage 4. Stage 2A does not define a new meaning for `User.role`, assume that `admin` or `ceo` means Enterprise Admin, or grant business-data access by membership alone. Until Stage 4 defines and authorizes this assignment, bootstrap must not silently confer administrator permissions.
+5. Verify the Organization, membership and separately assigned administrator grant, then write an audit event. Any failed or partial bootstrap must stop safely and require an authorized recovery procedure; never fall back to unscoped access.
+6. If the Organization is suspended, deny normal Organization-scoped requests and fail Organization Context resolution closed. If archived, retain referenced business records and audit history; do not physically cascade-delete them. Reactivation or archival recovery requires a distinct, audited, Owner-approved operation. System Admin status alone does not grant business-data access.
+
+The bootstrap operator/identity, audit event contract, partial-failure recovery, first administrator grant, and suspension/archive/reactivation behavior remain **OWNER DECISION REQUIRED**. No bootstrap, account, grant or data change is performed in Stage 2A.
+
 ### Proposed `OrganizationMembership`
 
 | Field | Proposed contract |
@@ -102,11 +117,11 @@ HTTP request
 | `userId` | Required reference to User. |
 | `status` | Proposed active/suspended membership state. |
 | `createdBy`, timestamps | Membership provenance. |
-| Index | Unique `{ organizationId, userId }`; additional lookup index by `{ userId, status }`. |
+| Index | Unique `{ organizationId, userId }`; lookup index by `{ userId, status }`. Do not add a permanent unique active-membership-per-User database index that would block future multiple memberships. |
 
-**PROPOSED:** use a membership relation rather than placing an unchangeable org selector in a JWT. In the MVP, each active user has exactly one active Organization membership; a request's Organization Context is derived from that server-side membership. This leaves a path to more memberships later without enabling tenant switching now. Whether MVP users may have multiple memberships is **OWNER DECISION REQUIRED**; until decided, design and tests should enforce exactly one active membership.
+**PROPOSED for Owner confirmation:** in the MVP, each User belongs to exactly one active Organization, and tenant switching is not available. Resolve the Organization Context from that User's single active server-side membership; do not accept an Organization selection from the client. Enforce the MVP cardinality as an application invariant (no membership or more than one active membership fails closed), while the unique `{ organizationId, userId }` pair permits additional memberships in a future, separately approved multi-tenant phase. This is not a decision to implement future switching now.
 
-Current `User.role` is global to the User record. Do not silently reinterpret it as a membership role. Whether future roles/grants are assigned to a membership or globally to the User is an **OWNER DECISION REQUIRED** for Stage 4.
+Preserve the current meaning and storage of `User.role`; do not reinterpret or migrate it as a membership role. Detailed role assignment, including the first Enterprise Admin and whether future grants are attached to a membership, belongs to Stage 4 and requires its own Owner-approved policy.
 
 ## 5. Department Data Model
 
@@ -196,7 +211,7 @@ The list is a proposed ownership inventory, not proof all these models have been
 6. Validate all references (Department parent/manager, Employee Department/Position/manager) against the same `req.organizationId`.
 7. Missing Organization Context is not `organizationId: null`, “first Organization”, or unfiltered access; return a deny/error response and audit according to policy.
 
-Current JWT payload contains user ID/role, while `protect` reloads the User. Deriving Organization Context from persisted membership avoids trusting a client-controlled org identifier; membership revocation must take effect on subsequent requests. If future multi-Organization switching is approved, an explicit selected context must still be checked against active membership on the server for every request.
+Current JWT payload contains user ID/role, while `protect` reloads the User. Deriving Organization Context from persisted membership avoids trusting a client-controlled org identifier; membership revocation must take effect on subsequent requests. MVP has no tenant switching. Any future multi-membership context selection requires a separate Owner-approved design and server-side validation against active membership.
 
 `company` in the current Catalog is not proven to mean an Organization boundary. **PROPOSED:** add a distinct `organization` scope meaning all allowed records within the resolved Organization, while `own` and `department` further constrain records inside that mandatory boundary. Keep `organizationId` filtering mandatory regardless of grant scope. Do not silently widen or reinterpret existing `company` grants; migrate/version them only after a catalog review and tests.
 
@@ -213,14 +228,18 @@ Current permission gate uses prefix mapping, derives actions from HTTP method/pa
 | `organization.position` | `read`, `create`, `update`, `delete` | `organization` | Allowlist name/code/description/status; position IDs are not permission grants. |
 | `organization.reporting` | `read`, `assign` | `organization`, `department`, `own` as approved | Only expose approved Employee identity/manager fields; protect HR/PII fields. |
 
-**Proposed path map:**
+**Prefix alignment against current mounts and gate:**
 
-| API prefix | Catalog resource |
-|---|---|
-| `/organizations` | `organization.organization` |
-| `/departments` | `organization.department` |
-| `/positions` | `organization.position` |
-| `/organization/reporting` | `organization.reporting` |
+`server/index.js` mounts the global gate with `app.use('/api', apiAuthorization)` before the routers. The gate passes its mounted `req.path` to `permissionResourceForPath`; therefore the `/api` mount prefix is not part of the Catalog lookup key. Public API paths below include `/api`; the adjacent gate paths are the exact path prefixes the Catalog must map.
+
+| Domain | Public API prefix (candidate) | Path prefix looked up by the global gate | Current source mount / Catalog status |
+|---|---|---|---|
+| Organization | `/api/organizations` | `/organizations` | No Organization route mount or Catalog entry found. Candidate only. |
+| Department | `/api/departments` | `/departments` | Route mount exists in `server/index.js`; `/departments` is not in the Catalog, so current requests fail closed before reaching it. |
+| Position | `/api/positions` | `/positions` | No Position route mount or Catalog entry found. Candidate only. |
+| Reporting | `/api/organization/reporting` | `/organization/reporting` | No reporting route mount or Catalog entry found. Candidate only. |
+
+These are not equivalent strings: Section 10 documents public URLs; the Catalog maps the mounted path visible to the gate. Do not add a leading `/api` to Catalog keys for routes behind `app.use('/api', apiAuthorization)`. Every new mount and every method/action must be explicitly mapped before its router can be reached.
 
 Map every mounted method/action before wiring UI. Explicit assignment path segments such as `/assign/manager` should resolve to `assign`; test actual path-to-action results. Do not add an `organization.create` grant to ordinary business roles for MVP provisioning. If an Organization bootstrap API is later required, define a narrowly controlled platform provisioning permission as a separate Owner-reviewed policy.
 
@@ -230,25 +249,26 @@ AI Agent authorization is not implemented here. Any future Agent must use the au
 
 ## 10. API Design
 
-These are proposed contracts, not existing endpoints.
+The public paths below are candidates for the design, not proof of mounted endpoints. Source verification found only the Department mount; exact current Department routes are marked **SOURCE VERIFIED**. All new Organization, Position and reporting routes remain **PROPOSED**. Candidate paths use the full public `/api/...` URL; their Catalog lookup prefixes are the corresponding `/api`-stripped paths listed in Section 9.
 
-| Method / path | Purpose | Authorization / data rule |
+| Method / path | Status / purpose | Authorization / data rule |
 |---|---|---|
-| `GET /api/organizations/current` | Read current Organization profile | `organization.organization:read`; current Organization only. |
-| `PATCH /api/organizations/current` | Update approved profile fields | `organization.organization:update`; reject Organization ID or security/membership fields from payload. |
-| `POST /api/organizations` | Not part of ordinary MVP API | One-time controlled bootstrap only; no public registration or unrestricted Enterprise Admin create. |
-| `GET /api/departments` | List Organization departments, optional tree/filter | `organization.department:read`; hard Organization filter before query/aggregation. |
-| `GET /api/departments/:id` | Read one Department | Query by both `_id` and `organizationId`; reference/populate fields are allowlisted. |
-| `POST /api/departments` | Create Department | `create`; server injects Organization Context; validate same-org parent and manager. |
-| `PATCH /api/departments/:id` | Update allowed fields | `update`; prohibit direct scope changes; check parent changes for cycles. |
-| `POST /api/departments/:id/assign/parent` | Change Department parent | `assign`; enforce same Organization and no cycle. |
-| `POST /api/departments/:id/assign/manager` | Assign Department manager | `assign`; manager Employee must be in same Organization; policy rules remain Owner decision. |
-| `DELETE /api/departments/:id` | Request archive/inactivation, not physical deletion | `delete`; refuse or require approved reassignment if live references exist. |
-| `GET /api/positions` / `GET /api/positions/:id` | List/read Positions | `organization.position:read`; Organization filter. |
-| `POST /api/positions` / `PATCH /api/positions/:id` | Create/update Position master | `create`/`update`; same-Organization uniqueness and field allowlist. |
-| `DELETE /api/positions/:id` | Archive Position | `delete`; preserve referenced Employee history. |
-| `GET /api/organization/reporting` | Read reporting view | `organization.reporting:read`; Organization filter plus actor's record scope. |
-| `POST /api/organization/reporting/employees/:id/assign/manager` | Change direct manager | `organization.reporting:assign`; same-Organization reference and cycle validation; audit required. |
+| `GET /api/organizations/current` | **PROPOSED** — read current Organization profile | `organization.organization:read`; resolve current Organization from membership only. No client Organization selector. |
+| `PATCH /api/organizations/current` | **PROPOSED** — update approved profile fields | `organization.organization:update`; reject Organization ID or security/membership fields from payload. No source route currently exists. |
+| `POST /api/organizations` | **Not proposed as an ordinary API** — bootstrap is a controlled operation | No public registration or unrestricted Enterprise Admin create. Bootstrap mechanism and permission require Owner approval. |
+| `GET /api/departments/stats` | **SOURCE VERIFIED** — Department statistics route | Current gate lookup `/departments`; no Catalog map, so fail-closed before route. Proposed target requires `organization.department:read` plus scoped aggregation. |
+| `GET /api/departments` | **SOURCE VERIFIED** — list Departments | Current gate lookup `/departments`; no Catalog map, so fail-closed. Proposed target hard-filters by Organization before query/aggregation. |
+| `GET /api/departments/:id` | **SOURCE VERIFIED** — read one Department | Current gate lookup `/departments`; no Catalog map, so fail-closed. Proposed target queries by `_id` and `organizationId`; allowlist populated references. |
+| `POST /api/departments` | **SOURCE VERIFIED** — create Department | Current gate lookup `/departments`; no Catalog map, so fail-closed. Proposed target derives Organization Context server-side and validates same-Organization references. |
+| `PUT /api/departments/:id` | **SOURCE VERIFIED** — update Department (the current router uses `PUT`, not `PATCH`) | Current gate lookup `/departments`; no Catalog map, so fail-closed. Proposed target prohibits scope changes and validates parent cycles. |
+| `DELETE /api/departments/:id` | **SOURCE VERIFIED** — current delete route | Current controller behavior is not an archive contract. Proposed target must decide safe archive/inactivation and refuse unsafe deletion; lifecycle remains Owner decision. |
+| `POST /api/departments/:id/assign/parent` | **PROPOSED** — change Department parent; not present in current router | Catalog action candidate `assign`; same-Organization validation and cycle check. |
+| `POST /api/departments/:id/assign/manager` | **PROPOSED** — assign Department manager; not present in current router | Catalog action candidate `assign`; manager Employee must belong to same Organization. |
+| `GET /api/positions` / `GET /api/positions/:id` | **PROPOSED** — list/read Positions; no current route mount | `organization.position:read`; Organization filter. |
+| `POST /api/positions` / `PUT /api/positions/:id` | **PROPOSED** — create/update Position master; no current route mount | Candidate `create`/`update`; same-Organization uniqueness and field allowlist. |
+| `DELETE /api/positions/:id` | **PROPOSED** — archive Position; no current route mount | Candidate `delete`; preserve referenced Employee history. |
+| `GET /api/organization/reporting` | **PROPOSED** — read reporting view; no current route mount | `organization.reporting:read`; Organization filter plus approved actor record scope. |
+| `POST /api/organization/reporting/employees/:id/assign/manager` | **PROPOSED** — change direct manager; no current route mount | Candidate `assign`; same-Organization reference and cycle validation; audit required. |
 
 For every endpoint: map the prefix in the global catalog, verify derived action, authenticate, resolve Organization Context, enforce resource grant, apply `organizationId` and narrower data scope, validate references, filter fields, then emit required audit events. Avoid an endpoint that accepts an arbitrary `organizationId` to select another tenant.
 
@@ -266,7 +286,7 @@ For every endpoint: map the prefix in the global catalog, verify derived action,
 
 | Rule | Proposed validation |
 |---|---|
-| Organization Context | Exactly one active membership for MVP actor; fail closed if missing/ambiguous/inactive. |
+| Organization Context | **MVP proposal for Owner confirmation:** exactly one active membership per User; no tenant switching; fail closed if missing, ambiguous or inactive. |
 | Organization ownership | Server-derived, immutable per request; client-supplied mismatch rejected. |
 | Department name/code | Trim/normalize; required name; code policy and uniqueness scope require Owner confirmation. Compound uniqueness should include `organizationId`. |
 | Department parent | Optional; exists, active if policy requires, same Organization; not self; no descendant cycle. |
@@ -349,8 +369,8 @@ No tests were run for Stage 2A; this is a proposed implementation acceptance pla
 ### Owner decision required before implementation
 
 1. **Physical tenant-ready storage:** approve the MVP logical Organization key and whether the intended expansion path is shared collections with `organizationId`, database-per-tenant, or a staged choice. The proposal above favors `organizationId` fields but does not choose final deployment topology.
-2. **Membership and role semantics:** confirm one active Organization membership per User in MVP; decide whether Enterprise Admin is a distinct role name or a configured functional role, how it differs from existing `ceo`, and whether future grants attach to membership.
-3. **Organization bootstrap/lifecycle:** approve who creates the initial Organization, which profile fields are canonical, whether suspend/archive is supported, and behavior for users when inactive.
+2. **Membership and role semantics (proposal awaiting confirmation):** confirm one active Organization per User in MVP and no tenant switching; confirm future multi-membership compatibility; preserve current `User.role` meaning; detailed role assignment belongs to Stage 4. Decide how Enterprise Admin is defined and how it relates to existing `ceo` without assuming they are equivalent.
+3. **Organization bootstrap/lifecycle (proposal awaiting confirmation):** approve bootstrap operator and identity verification; initial Organization creation; first User membership; how the first Enterprise Admin is explicitly granted under Stage 4; idempotency/recovery and audit; suspend/archive/reactivation behavior and retained data.
 4. **Department policy:** Department code format; name uniqueness organization-wide vs sibling-only; whether a parent must be active; whether an admin scope includes child departments; manager eligibility; archive behavior when historical Employees reference it.
 5. **Position policy:** name/code uniqueness, multiple/acting positions, assignment effective dates, and behavior when a Position is deactivated while Employees are assigned.
 6. **Reporting policy:** one primary manager vs multiple lines; cross-department manager eligibility; whether Employee reporting history is required; effective dating/backdating and mandatory reason.
@@ -380,4 +400,4 @@ This is a proposed sequence only. **Stage 2B has not been authorized or started.
 9. Run unit tests first, then authorized isolated API tests for allow/deny, cross-Organization IDOR, references, cycles, fields and audit; verify no side effects on denied requests.
 10. Update acceptance evidence and handover. Stage 2 is complete only after Stage 2B has its own approved acceptance; this design report alone does not close it.
 
-**Stage 2A is complete. Stage 2B remains NOT STARTED pending Owner review and approval.**
+**This Stage 2A design revision is complete and awaits final Owner review. Stage 2B remains NOT STARTED.**

@@ -73,7 +73,7 @@ React/Vite → Axios Bearer token → Express API
 - **Week 3:** OD-01–OD-28 approved. P0 Phase 1 **ACCEPTANCE READY FOR OWNER REVIEW**, không phải final owner acceptance.
 - Reported evidence: unit/API 24 PASS, 2 SKIP, 0 fail; Task persistence/API 1/1 PASS; build PASS; ESLint changed files PASS. Bounded Task test dùng User hiện có và synthetic in-memory grant; Finance allow-path dùng synthetic in-memory grant, không có persisted Accounting grant.
 - P0 readiness report vẫn ghi transaction/recovery/test access prerequisites blocked. Không mở Phase 2/Week 4 tự động.
-- **Week 4:** Stage 1 Configuration Audit complete; Stage 2A Organization Structure technical design complete (documentation-only); Stage 2B implementation has not started and awaits Owner approval. See [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md).
+- **Week 4:** Stage 1 Configuration Audit complete; Stage 2A Organization Structure design revision complete and awaiting final Owner review (documentation-only); Stage 2B implementation has not started. See [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md).
 
 Chi tiết: [`PROJECT_PROGRESS.md`](PROJECT_PROGRESS.md).
 
@@ -96,8 +96,8 @@ Chi tiết/status/evidence theo ID: [`ISSUE_TRACKER.md`](ISSUE_TRACKER.md).
 
 | Field | Current value |
 |---|---|
-| Current phase | Week 4 — Stage 2A design complete; Stage 2B not started |
-| Current task | Organization Structure technical design submitted for Owner review |
+| Current phase | Week 4 — Stage 2A design revision complete; final Owner review pending; Stage 2B not started |
+| Current task | Final review of API prefix, OrganizationMembership and bootstrap/lifecycle proposals |
 | Last reported test | Stage 1: `node --import ./tests/setup.js --test tests/unit/security.test.js` — 16 PASS, 0 FAIL, 0 SKIP (2026-12-01). No tests were run in Stage 2A; Week 3 suite/build results remain historical. |
 | Current acceptance | Acceptance ready for Owner review; not final Owner acceptance |
 | Blockers | Stage 2A Owner decisions/approval for Stage 2B; persisted role allow paths, 65 unmapped prefixes, transaction topology, backup/restore, authorized accounts/fixtures and test window |
@@ -106,7 +106,7 @@ Chi tiết/status/evidence theo ID: [`ISSUE_TRACKER.md`](ISSUE_TRACKER.md).
 
 ## 10. Bước tiếp theo
 
-1. Owner reviews/approves or revises the Stage 2A design before Stage 2B; no implementation is underway.
+1. Owner completes final review of the revised Stage 2A design; do not begin Stage 2B without explicit approval.
 2. Preserve confirmed MVP single-Organization / future tenant-ready direction; leave unresolved topology and business rules as Owner decisions.
 3. Continue P0 Phase 1 Owner review separately; Stage 2A is not P0 acceptance.
 4. Before integration tests or writes, confirm authorization, isolated DB, transaction/recovery strategy, backup/restore, secure role accounts, fixture cleanup IDs and test window.

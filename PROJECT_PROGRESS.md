@@ -11,7 +11,7 @@
 | Week 2 | Done (theo báo cáo 2026-11-29) | Read-only module/codebase audit và inventories đã lập; không retest. |
 | Week 3 — readiness review | Completed; implementation/test readiness blocked | OD-01–OD-28 approved; recovery/topology/test authorization prerequisites còn block. |
 | P0 Phase 1 — Permission Catalog & Role Mapping | Acceptance ready for Owner review | Task persistence/API test 1/1 và một số test khác được báo cáo PASS trong scope giới hạn; **không phải Owner acceptance cuối**. |
-| Week 4 | In Progress — Stage 1 and Stage 2A Complete | Configuration audit and Organization Structure technical design complete; Stage 2B is awaiting Owner review/approval. |
+| Week 4 | In Progress — Stage 1 Complete; Stage 2A Revision Awaiting Final Review | Configuration audit complete; Organization Structure design revision ready; Stage 2B remains NOT STARTED. |
 
 ## Week 1 — Tiếp nhận và phân tích dự án
 
@@ -76,7 +76,7 @@ Evidence: [`reports/P0_PHASE_1_PERMISSION_IMPLEMENTATION_REPORT.md`](../../repor
 | # | Planned Stage | Objectives / expected output | Current status | Acceptance evidence |
 |---:|---|---|---|---|
 | 1 | Audit Configuration hiện tại | Inventory cấu hình hiện hữu, đối chiếu missing values và nguồn truth. | **Complete — read-only source audit** | [`WEEK_4_STAGE_1_CONFIGURATION_AUDIT.md`](WEEK_4_STAGE_1_CONFIGURATION_AUDIT.md); security unit test 16/16 PASS. |
-| 2 | Organization Structure | Stage 2A: technical design; Stage 2B: implementation after approval. | **Stage 2A Complete — design only; Stage 2B NOT STARTED** | [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md). |
+| 2 | Organization Structure | Stage 2A: technical design and requested revision; Stage 2B: implementation after approval. | **Stage 2A design revision complete — awaiting final Owner review; Stage 2B NOT STARTED** | [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md). |
 | 3 | Employee Management | Đối chiếu Employee/User lifecycle, scope và field exposure. | Planned; chưa có kết quả | Chưa có. |
 | 4 | Role & Permission Configuration | Rà soát UI/API/catalog, grant lifecycle và allow/deny configuration. | Planned; chưa có kết quả | Chưa có. |
 | 5 | Approval Configuration | Chuẩn hóa approver, threshold, delegation, maker-checker values. | Planned; chưa có kết quả | Chưa có. |
@@ -87,7 +87,7 @@ Stage 2B and Stages 3–7 remain **planned work**, not implemented functionality
 
 ## Immediate Next Step
 
-1. Owner reviews [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md) and approves or revises the design before Stage 2B; **do not start implementation automatically**.
+1. Owner completes final review of the revised [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md); **do not start Stage 2B until explicit approval**.
 2. Keep unresolved business rules as `OWNER DECISION REQUIRED`; provision credentials/secrets through a secure process outside chat.
 3. Continue P0 Phase 1 acceptance review separately; Week 4 design does not replace Owner acceptance.
 4. Open implementation or integration tests only after their authorization and recovery/test prerequisites are confirmed.
