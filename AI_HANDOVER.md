@@ -1,6 +1,6 @@
 # Axiar One — AI Handover
 
-**Cập nhật:** 2026-12-01  
+**Cập nhật:** 2026-12-02  
 **Trạng thái tài liệu:** tạo từ source/report hiện có; test/build/database không chạy lại.
 
 ## 1. Axiar One là gì?
@@ -54,7 +54,7 @@ React/Vite → Axios Bearer token → Express API
 6. AI Agent tương lai chỉ kế thừa quyền user.
 7. **Owner confirmed (2026-12-01):** MVP phục vụ một doanh nghiệp; thiết kế Organization data boundary ngay từ đầu để sẵn sàng mở rộng Multi-tenant; không triển khai Multi-tenant hoàn chỉnh trong MVP.
 8. Multi-tenant isolation chưa được triển khai trong source; không giả định Organization scope đã tồn tại hoặc cấp quyền dữ liệu toàn hệ thống cho System Admin/Enterprise Admin.
-9. **Owner-confirmed Stage 2A decision groups:** one active OrganizationMembership/User in MVP with no tenant switching and future multi-membership extensibility; preserve `User.role` and leave detailed role assignment to Stage 4; controlled bootstrap with a separately provisioned first Enterprise Admin; Active/Suspended/Archived lifecycle with retained data, explicit authority and audit; Department code/name/hierarchy/manager/deactivation rules; Position code/primary assignment/legacy compatibility/history; one primary same-Organization direct manager with effective-dated history and controlled audited backdating; server-derived Organization scope, Default Deny, explicit Resource/Action/Scope/Field grants and separate audit access; backup/isolated restore/rollback and isolated-test gates before migration. Full requirement register: Section 25 of [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md). These decisions do not prove implementation or authorize Stage 2B.
+9. **Eight Week 4 Stage 2A decision groups are Owner-confirmed.** [`ARCHITECTURE_DECISIONS.md`](ARCHITECTURE_DECISIONS.md) AX-DEC-17 is the authoritative register; the Stage 2A design preserves their implementation implications. Do not ask the next agent to reconfirm them. Open work is limited to the technical follow-ups and explicitly unresolved decisions in that report.
 
 ## 6. Nguyên tắc không được phá vỡ
 
@@ -74,7 +74,7 @@ React/Vite → Axios Bearer token → Express API
 - **Week 3:** OD-01–OD-28 approved. P0 Phase 1 **ACCEPTANCE READY FOR OWNER REVIEW**, không phải final owner acceptance.
 - Reported evidence: unit/API 24 PASS, 2 SKIP, 0 fail; Task persistence/API 1/1 PASS; build PASS; ESLint changed files PASS. Bounded Task test dùng User hiện có và synthetic in-memory grant; Finance allow-path dùng synthetic in-memory grant, không có persisted Accounting grant.
 - P0 readiness report vẫn ghi transaction/recovery/test access prerequisites blocked. Không mở Phase 2/Week 4 tự động.
-- **Week 4:** Stage 1 Configuration Audit complete; Stage 2A design updated with Owner-confirmed requirements and ready for Owner review (documentation-only); Stage 2B implementation has not started and is not authorized. See [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md), Section 25.
+- **Week 4:** Stage 1 Configuration Audit complete; Stage 2A is **OWNER ACCEPTED** per the Owner's explicit statement for this task. Stage 2B has an execution breakdown; implementation remains **NOT STARTED – NOT AUTHORIZED**. The current local source was statically inspected; source identity remains unverified. See [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md) and [`WEEK_4_STAGE_2B_EXECUTION_BREAKDOWN.md`](WEEK_4_STAGE_2B_EXECUTION_BREAKDOWN.md).
 
 Chi tiết: [`PROJECT_PROGRESS.md`](PROJECT_PROGRESS.md).
 
@@ -97,21 +97,23 @@ Chi tiết/status/evidence theo ID: [`ISSUE_TRACKER.md`](ISSUE_TRACKER.md).
 
 | Field | Current value |
 |---|---|
-| Current phase | Week 4 — Stage 2A design updated with Owner-confirmed requirements, ready for Owner review; Stage 2B not started/not authorized |
-| Current task | Owner review of the synchronized eight-group decision register and remaining technical follow-ups |
-| Last reported test | Stage 1: `node --import ./tests/setup.js --test tests/unit/security.test.js` — 16 PASS, 0 FAIL, 0 SKIP (2026-12-01). No tests were run in Stage 2A; Week 3 suite/build results remain historical. |
-| Current acceptance | Acceptance ready for Owner review; not final Owner acceptance |
-| Blockers | Separate Stage 2B authorization; persisted role allow paths, 65 unmapped prefixes, physical topology, verified backup/isolated restore/rollback, authorized accounts/fixtures and test window. Do not treat confirmed design decisions as implementation approval. |
-| Source/database changes in this audit | No source/config/database changes; design and project documentation only |
+| Current phase | Week 4 — Stage 2A Owner Accepted; Stage 2B execution breakdown ready, implementation not started/not authorized |
+| Current task | Owner review of the execution breakdown and unresolved technical follow-ups; await separate authorization for a named batch; do not reconfirm the eight Owner-confirmed groups |
+| Last reported test | Stage 1: `node --import ./tests/setup.js --test tests/unit/security.test.js` — 16 PASS, 0 FAIL, 0 SKIP (2026-12-01). No tests were run for Stage 2A or the current Task 0; Week 3 suite/build results remain historical. |
+| Current acceptance | Stage 2A Owner Accepted per explicit Owner statement; no Stage 2B implementation acceptance |
+| Blockers | Separate Stage 2B batch authorization; physical database topology, rollout policy for existing routes, bootstrap authority, membership-revocation semantics, migration/recovery evidence and other follow-ups recorded in the execution breakdown |
+| Source/database changes in this task | No source/config/database changes; documentation only |
+| Local source identity | `LOCAL SOURCE – COMMIT IDENTITY UNVERIFIED`; branch `master`, no commits/HEAD, working tree files untracked |
 | Secrets/database | `.env` not read; no API/DB connection or write attempted |
 
 ## 10. Bước tiếp theo
 
-1. Owner completes final review of the revised Stage 2A design; do not begin Stage 2B without explicit approval.
-2. Preserve confirmed MVP single-Organization / future tenant-ready direction; leave unresolved topology and business rules as Owner decisions.
-3. Continue P0 Phase 1 Owner review separately; Stage 2A is not P0 acceptance.
-4. Before integration tests or writes, confirm authorization, isolated DB, transaction/recovery strategy, backup/restore, secure role accounts, fixture cleanup IDs and test window.
-5. Record evidence and update this `CURRENT WORKING STATE` after each explicitly opened stage.
+1. Stage 2A is Owner Accepted per the explicit Owner instruction; do not ask for acceptance or reconfirmation again. Preserve all eight groups unchanged.
+2. Owner reviews [`WEEK_4_STAGE_2B_EXECUTION_BREAKDOWN.md`](WEEK_4_STAGE_2B_EXECUTION_BREAKDOWN.md) and grants separate authorization for a named Implementation Batch before any implementation begins.
+3. Resolve only the remaining technical follow-ups and genuinely open decisions documented in the Stage 2A report and execution breakdown.
+4. Continue P0 Phase 1 Owner review separately; Stage 2A is not P0 acceptance.
+5. Before integration tests or writes, confirm authorization, isolated DB, transaction/recovery strategy, backup/restore, secure role accounts, fixture cleanup IDs and test window.
+6. Record evidence and update this `CURRENT WORKING STATE` after each explicitly opened stage.
 
 ## 11. Hướng dẫn AI mới tiếp nhận
 
@@ -125,5 +127,6 @@ Chi tiết/status/evidence theo ID: [`ISSUE_TRACKER.md`](ISSUE_TRACKER.md).
 ## Handover Sources
 
 - Source: [`server/index.js`](../../server/index.js), [`server/middleware/rbac.middleware.js`](../../server/middleware/rbac.middleware.js), [`server/security/permissionCatalog.js`](../../server/security/permissionCatalog.js), [`server/models/Role.js`](../../server/models/Role.js), [`src/models/User.js`](../../src/models/User.js).
-- Stage 2A design: [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md); it is a proposal and does not authorize implementation.
+- Stage 2A design and local-source verification: [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md); Owner Accepted, but not implementation evidence or Stage 2B authorization.
+- Stage 2B execution breakdown: [`WEEK_4_STAGE_2B_EXECUTION_BREAKDOWN.md`](WEEK_4_STAGE_2B_EXECUTION_BREAKDOWN.md); planning only, implementation not started/not authorized.
 - Existing reports: [`reports/PROJECT_PROGRESS.md`](../../reports/PROJECT_PROGRESS.md), [`reports/ISSUE_TRACKER.md`](../../reports/ISSUE_TRACKER.md), [`reports/WEEK_3_P0_READINESS_REPORT.md`](../../reports/WEEK_3_P0_READINESS_REPORT.md), [`reports/P0_PHASE_1_PERMISSION_IMPLEMENTATION_REPORT.md`](../../reports/P0_PHASE_1_PERMISSION_IMPLEMENTATION_REPORT.md).

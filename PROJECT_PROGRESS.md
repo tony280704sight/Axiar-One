@@ -1,6 +1,6 @@
 # Axiar One — Project Progress
 
-**Ngày cập nhật:** 2026-12-01  
+**Ngày cập nhật:** 2026-12-02  
 **Quy tắc:** kết quả Week 1–3 dưới đây được trích từ báo cáo hiện có; Week 4 Stage 1 có audit source và unit test riêng được ghi rõ bên dưới. Không truy cập DB. `Planned` không phải `In Progress` hay `Done`.
 
 ## Tóm tắt trạng thái
@@ -11,7 +11,7 @@
 | Week 2 | Done (theo báo cáo 2026-11-29) | Read-only module/codebase audit và inventories đã lập; không retest. |
 | Week 3 — readiness review | Completed; implementation/test readiness blocked | OD-01–OD-28 approved; recovery/topology/test authorization prerequisites còn block. |
 | P0 Phase 1 — Permission Catalog & Role Mapping | Acceptance ready for Owner review | Task persistence/API test 1/1 và một số test khác được báo cáo PASS trong scope giới hạn; **không phải Owner acceptance cuối**. |
-| Week 4 | In Progress — Stage 1 Complete; Stage 2A design updated with Owner-confirmed requirements, ready for Owner review | Configuration audit complete; eight Stage 2A decision groups synchronized; Stage 2B remains NOT STARTED and NOT AUTHORIZED. |
+| Week 4 | In Progress — Stage 1 Complete; Stage 2A Owner Accepted; Stage 2B execution breakdown ready, implementation not authorized | Configuration audit and Stage 2A design/local-source verification documented; Stage 2B implementation remains NOT STARTED – NOT AUTHORIZED. |
 
 ## Week 1 — Tiếp nhận và phân tích dự án
 
@@ -76,18 +76,18 @@ Evidence: [`reports/P0_PHASE_1_PERMISSION_IMPLEMENTATION_REPORT.md`](../../repor
 | # | Planned Stage | Objectives / expected output | Current status | Acceptance evidence |
 |---:|---|---|---|---|
 | 1 | Audit Configuration hiện tại | Inventory cấu hình hiện hữu, đối chiếu missing values và nguồn truth. | **Complete — read-only source audit** | [`WEEK_4_STAGE_1_CONFIGURATION_AUDIT.md`](WEEK_4_STAGE_1_CONFIGURATION_AUDIT.md); security unit test 16/16 PASS. |
-| 2 | Organization Structure | Stage 2A: design and Owner decision synchronization; Stage 2B: implementation only after separate authorization. | **DESIGN UPDATED WITH OWNER-CONFIRMED DECISIONS — READY FOR OWNER REVIEW; Stage 2B NOT STARTED — NOT AUTHORIZED** | [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md), Section 25 decision register. |
+| 2 | Organization Structure | Stage 2A: technical design and local-source verification; Stage 2B: execution breakdown prepared; implementation only after separate authorization. | **STAGE 2A: OWNER ACCEPTED; STAGE 2B: EXECUTION BREAKDOWN READY – IMPLEMENTATION NOT STARTED – NOT AUTHORIZED** | [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md); [`WEEK_4_STAGE_2B_EXECUTION_BREAKDOWN.md`](WEEK_4_STAGE_2B_EXECUTION_BREAKDOWN.md). |
 | 3 | Employee Management | Đối chiếu Employee/User lifecycle, scope và field exposure. | Planned; chưa có kết quả | Chưa có. |
 | 4 | Role & Permission Configuration | Rà soát UI/API/catalog, grant lifecycle và allow/deny configuration. | Planned; chưa có kết quả | Chưa có. |
 | 5 | Approval Configuration | Chuẩn hóa approver, threshold, delegation, maker-checker values. | Planned; chưa có kết quả | Chưa có. |
 | 6 | System & Operational Settings | Review system settings, integrations, audit/retention/export settings. | Planned; chưa có kết quả | Chưa có. |
 | 7 | Integration Testing & Handover | Chạy integration tests có authorization/fixtures/recovery; cập nhật docs. | Planned; test readiness currently blocked | Chưa có. |
 
-Stage 2B and Stages 3–7 remain **planned work**, not implemented functionality. Stage 2A is documentation-only; no source, database, seed, migration or test changes were made. Owner-confirmed requirements are recorded in Section 25 of the design, but they do not authorize Stage 2B. Before implementation or DB writes/integration tests, obtain separate Stage 2B authorization and verify backup/isolated restore, rollback, isolated DB/topology, test accounts, fixture cleanup and test window per [`reports/WEEK_3_CONFIGURATION_CHECKLIST.md`](../../reports/WEEK_3_CONFIGURATION_CHECKLIST.md).
+Stage 2B and Stages 3–7 remain **planned work**, not implemented functionality. The Owner accepted Stage 2A; its design and static local-source audit did not change source/config/database. Stage 2B has an execution breakdown, but implementation is not authorized. The source workspace reports `LOCAL SOURCE – COMMIT IDENTITY UNVERIFIED`; no database was accessed and no tests were run for the current Task 0. Before any DB writes/integration tests, confirm separate authorization, backup/restore/recovery, isolated DB/topology, test accounts, fixture cleanup and test window per [`reports/WEEK_3_CONFIGURATION_CHECKLIST.md`](../../reports/WEEK_3_CONFIGURATION_CHECKLIST.md).
 
 ## Immediate Next Step
 
-1. Owner reviews the updated decision register and remaining technical follow-ups in [`WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md`](WEEK_4_STAGE_2A_ORGANIZATION_DESIGN.md); **do not start Stage 2B until explicit separate approval**.
-2. Keep unresolved implementation details visible; do not reinterpret existing `User.role` or provision grants. Handle credentials/secrets only through an authorized secure process outside chat.
+1. Owner reviews [`WEEK_4_STAGE_2B_EXECUTION_BREAKDOWN.md`](WEEK_4_STAGE_2B_EXECUTION_BREAKDOWN.md) and separately authorizes a named implementation batch before any Stage 2B code or data work.
+2. Preserve the eight Owner-confirmed Stage 2A decision groups; do not ask to reconfirm them. Resolve only the remaining technical follow-ups and genuinely open Owner decisions recorded in the design and breakdown.
 3. Continue P0 Phase 1 acceptance review separately; Week 4 design does not replace Owner acceptance.
 4. Open implementation or integration tests only after their authorization and recovery/test prerequisites are confirmed.
