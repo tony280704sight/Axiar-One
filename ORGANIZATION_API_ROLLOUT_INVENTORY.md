@@ -14,12 +14,40 @@ Static inspection of [`server/index.js`](../../server/index.js), `server/routes/
 | Mounted router groups | 85 | Prefixes mounted in `server/index.js`. |
 | Unmounted route file | 1 | `server/routes/n8n-call-logging.routes.js`; it declares 3 handlers but is not mounted by `server/index.js`. |
 | Static method-handler declarations | 939 total | 936 in mounted routers plus 3 in the unmounted file. Includes `router.method()` declarations and chained `router.route(...).method()` declarations. It is not a runtime route count. |
-| Mounted groups with a Catalog prefix mapping | 19 | A mapped prefix still needs an exact valid grant/action; some mapped resources are intrinsically non-grantable. |
-| Mounted groups with no Catalog mapping | 65 | The global middleware denies these paths before their routers, except the explicit auth/health exemption. |
-| `/api/auth` exemption | 1 group | Global middleware passes unmapped `/auth` paths to route-level handlers; this is not blanket public access. |
-| Catalog path keys | 20 | The extra `/auth/users` key is nested under the `/api/auth` mount and is not another mount. |
+| Mounted groups with a direct Catalog base mapping | 19 | A mapped prefix still needs an exact permitted action and grant; some mapped resources/actions remain blocked. |
+| Unmapped, non-exempt router mounts | 65 | Denied by the global authorization middleware before the router handlers. |
+| `/api/auth` exception mount | 1 | Unmapped auth paths are passed to route-level handling; `/auth/users` has a separate nested Catalog key. |
+| Router mount partition | **85** | **19 mapped + 65 default-deny unmapped + 1 auth-exempt = 85.** |
+| Catalog path keys | 20 | Nineteen keys match mounted router bases; `/auth/users` is nested under `/api/auth`, not a separate router mount. |
 
-These are static source counts, not runtime probes. The extraction recognizes literal `router.get/post/put/patch/delete/all` and `router.route(path).<method>` declarations. Dynamic route construction, nested router expansion, external proxy routes and runtime-generated endpoints may not be represented. No API was called.
+These are static source counts, not runtime probes. The 85 count includes only route-router registrations (`app.use('/api/...', <router>)`) in [`server/index.js`](../../server/index.js), lines 145–296. It excludes the three `/api/auth/{login,register,forgot-password}` rate-limiter mounts at lines 134–136, which are middleware, not routers. It excludes the unmounted `n8n-call-logging.routes.js`. The extraction recognizes literal `router.get/post/put/patch/delete/all` and chained `router.route(...).<method>` declarations; dynamic route construction, nested route construction, external proxy routes and runtime-generated endpoints may not be represented. No API was called.
+
+### Mount-count reconciliation
+
+The previous wording incorrectly treated `65` as all router mounts lacking a direct Catalog base mapping, including `/api/auth`, and then counted the auth exception again as a separate group. That made `19 + 65 = 84` and left the exception category overlapping the unmapped count. Source reconciliation shows the intended, mutually exclusive partition is:
+
+| Disjoint router-mount category | Count | Static resolution |
+|---|---:|---|
+| Directly mapped router bases | 19 | Global middleware resolves a Catalog resource, authenticates the persisted User and checks the derived Resource/Action grant. Exact actions may still be blocked or unavailable. |
+| Unmapped non-exempt router bases | 65 | Global middleware denies before route-level router middleware/handlers execute. |
+| Auth exception router base | 1 | `/api/auth` has no base mapping. The global middleware passes eligible `/auth...` paths to route-level handling; `/auth/users` is separately mapped and goes through the global permission check. |
+| **Total** | **85** | **19 + 65 + 1 = 85.** |
+
+The 20 Catalog keys are not 20 mapped router mounts: 19 correspond to mounted base paths and the additional `/auth/users` key is a nested path. Three auth rate-limit mounts are middleware, not router mounts.
+
+### Global middleware order and paths outside the gate
+
+In [`server/index.js`](../../server/index.js), `apiLimiter` and `apiAuthorization` are mounted at `/api` at lines 130–131, before the 85 router mounts at lines 145–296. No API router is mounted after that gate. For a direct mapped prefix, `createApiAuthorizationMiddleware` in [`server/middleware/rbac.middleware.js`](../../server/middleware/rbac.middleware.js) resolves the action and Catalog resource, then calls `protect` and `requirePermission`; denied/unknown actions stop before the router. For unmapped non-exempt prefixes it returns deny immediately. A route-level `protect` found inside an unmapped router cannot override this earlier denial.
+
+The following are outside the 85 router mounts and do not pass through the `/api`-prefix authorization middleware:
+
+| Path / handler | Source location | Static behavior | Security conclusion |
+|---|---|---|---|
+| `/uploads` static handler | [`server/index.js`](../../server/index.js#L127) | `express.static('uploads')` is mounted before `/api` middleware, with no authentication middleware on this mount. | Static source shows no API-gate or route-level authentication here. Whether files are present/sensitive is **NOT VERIFIED**; treat the exposure as a separate review item. |
+| `/health`, `/health/live`, `/health/ready` | [`server/index.js`](../../server/index.js#L300) | Direct `app.get` handlers registered after the API routers, on paths outside `/api`. `/health/ready` reports database connectivity state. | These are not protected by `/api` authorization. This is a health-path exception candidate, not evidence that business APIs are protected. |
+| Docker health-check URL | [`docker/Dockerfile`](../../docker/Dockerfile#L57) | The configured URL is `/api/health`; inspected Express handlers are `/health`, `/health/live`, `/health/ready`. | Static path mismatch; runtime health-check behavior was not tested. |
+
+All 85 mounted router files contain a `protect` declaration. Its placement varies: most use `router.use(protect, ...)`, while `/api/auth`, `/api/oauth`, `/api/system`, `/api/config`, `/api/backups` and `/api/data` declare it on routes. Sections 5.1–5.3 list every mounted router and its global-gate category. This static marker does not prove that every handler in a mixed router is protected. For mapped paths, the global gate runs first; for the 65 unmapped non-exempt paths, route-level authorization is unreachable. The `/api/auth` route-level split is summarized separately and must not be treated as blanket protection or blanket public access.
 
 ### Provisional ownership classification
 
@@ -41,7 +69,7 @@ The mounted business APIs do not expose an Organization Context or a consistent 
 Evidence: [`server/index.js`](../../server/index.js), global middleware registration; [`server/middleware/rbac.middleware.js`](../../server/middleware/rbac.middleware.js), `createApiAuthorizationMiddleware`; [`server/security/permissionCatalog.js`](../../server/security/permissionCatalog.js), `API_RESOURCE_BY_PREFIX`, action mapping and `resolvePermissionGrant`.
 
 - `apiAuthorization` is mounted at `/api` before route mounts. For an unmapped resource/action, the gate returns deny. The only unmapped path exceptions in this helper are `/auth...` and `/health...`; the exception calls `next()` and leaves route-level auth responsible.
-- 19 of 85 mounted prefixes match Catalog resources; 65 have no matching resource. Of those, `/api/auth` is passed through to route-level checks; the other 64 mounted prefixes are statically denied by the global gate. No `/api/health` router mount was found in the inspected `server/index.js`.
+- 19 of 85 router bases match Catalog resources; 65 non-exempt bases have no matching resource and are statically denied. The separate `/api/auth` base is exempted to route-level handling. No `/api/health` router mount was found in the inspected `server/index.js`.
 - Catalog `company` is a permission scope label, not a server-derived Organization ID or query predicate. The inspected Catalog does not contain `organization`, `self`, or `tenant` scope.
 - Ten mapped mounted groups have grantable resource/action definitions in the Catalog, subject to valid persisted Role grants and action restrictions: `/roles`, `/customers`, `/leads`, `/tasks`, `/employees`, `/payrolls`, `/payments`, `/system`, `/config`, `/backups`.
 - Nine mapped groups are currently denied by their Catalog definition/action regardless of a persisted grant: `/opportunities`, `/sales-orders`, `/inventory`, `/stock-movements`, `/leaves`, `/documents`, `/reports`, `/dashboard`, `/activity-logs`. The resource definitions are non-grantable, or `system.audit:read` is explicitly blocked. This is a static Catalog conclusion; runtime grant data was not queried.
@@ -78,7 +106,7 @@ Tests in [`tests/unit/security.test.js`](../../tests/unit/security.test.js) exer
 
 1. **Keep the existing default-deny gate.** Unmapped routes remain blocked; do not make a client or UI change that bypasses it.
 2. **Do not declare any inferred business family rollout-ready.** The current code has no Organization Context/consistent Organization key, and persisted grants/runtime state were not inspected.
-3. **For the 65 unmapped groups:** `/api/auth` is passed through to its route-level authorization; keep that contract intact. The other 64 mounted prefixes are currently denied by the global gate. Keep them denied until route classification, catalog mapping, explicit authorization, Organization scoping and tests are approved.
+3. **For the 65 unmapped, non-exempt groups:** they are currently denied by the global gate. Keep them denied until route classification, Catalog mapping, explicit authorization, Organization scoping and tests are approved. `/api/auth` is the one additional exception mount within the total of 85; preserve its route-level authorization contract.
 4. **For 10 grantable mapped groups:** the gate can authorize them if a valid persisted grant exists; actual grants are unverified. Keep Organization-owned handlers from being newly enabled for Organization rollout until every access path is scoped and referenced records validated.
 5. **For 9 currently non-grantable/blocked mapped groups:** retain their current deny state until a separate reviewed Catalog/route contract exists. Do not make them grantable as a convenience.
 6. **For `/api/auth`:** preserve individual public-auth, self-service and protected-user-management contracts. Do not attach mandatory Organization Context to login/password reset/token validation unless the Owner-approved flow specifically requires it.
@@ -205,7 +233,7 @@ All rows below have no matching mounted-prefix resource in `API_RESOURCE_BY_PREF
 |---|---|
 | HTTP method and route path | Enumerated above from literal route declarations. Path parameters are templates. No API was invoked. |
 | Router file and controller/handler | Listed per mounted family. Inline handlers are labeled `inline`; unmounted route file is separated. |
-| Permission mapping | Catalog map is listed per mounted family; 65 mount prefixes have no mapping. An additional nested `/auth/users` mapping is documented. |
+| Permission mapping | Catalog map is listed per mounted family; 65 non-exempt mount prefixes have no mapping and are denied. `/api/auth` is separately passed to route-level handling. An additional nested `/auth/users` mapping is documented. |
 | Data ownership | `ORGANIZATION_OWNED` entries are expressly **INFERRED** candidates; User/System labels are also candidates. Mixed or uncertain families are `UNRESOLVED`. No Organization ownership metadata was found in source. |
 | Organization Context | Not implemented in current source. |
 | Organization query filter | No consistent `organizationId`/Organization predicate is present in the inspected current model/controller paths. Existing `own`, `assigned`, `department`, `company` filters do not substitute for it. |

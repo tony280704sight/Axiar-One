@@ -15,7 +15,7 @@ This report supplements, and does not replace, [`WEEK_4_STAGE_2B_EXECUTION_BREAK
 - The application uses one default Mongoose connection from `MONGODB_URI`. This does not identify the active deployment topology. The development Compose file describes one MongoDB service without replica-set configuration; this is not evidence about the deployed database.
 - No Organization/OrganizationMembership schema, Organization Context middleware or shared Organization query boundary was found in the inspected source. One integration UI form has a field named `tenantId`; it is not a server-side membership or data-isolation mechanism.
 - The existing `company` permission scope is not an Organization boundary. Current `own`, `assigned` and `department` helpers have resource-specific semantics and do not provide universal Stage 2A `self` or `organization` scopes.
-- Static inventory found 85 mounted router groups and 939 method-handler declarations across 86 route files. Only 19 mount prefixes map to Catalog resources; 65 are unmapped. Of the 19 mapped groups, 9 are non-grantable or have blocked actions in the current Catalog. Mapped does not mean safe or actually granted.
+- Static inventory found 85 mounted router groups and 939 method-handler declarations across 86 route files. The disjoint router-mount partition is 19 direct Catalog base mappings + 65 unmapped non-exempt mounts denied by the global gate + 1 `/api/auth` exception mount passed to route-level handling. The 20th Catalog key, `/auth/users`, is nested under that auth mount and is not another mount. Of the 19 directly mapped groups, 9 are non-grantable or have blocked actions in the current Catalog. Mapped does not mean safe or actually granted.
 - No Membership revocation mechanism exists. A pre-write check alone has a race. A transaction alone does not serialize a business write against a Membership revocation unless both contend on a shared fence or another approved serialization mechanism.
 - No database was accessed; no API, migration, seed, test, scheduler or external workflow was run. No source, configuration or database file was changed.
 
@@ -53,6 +53,7 @@ This was a static code/document review. It does not prove which files are import
 | [`server/index.js`](../../server/index.js) | Server startup calls `connectDB()` before serving the application. | No runtime startup or deployment was performed. |
 | [`docker/docker-compose.dev.yml`](../../docker/docker-compose.dev.yml) | Development Compose defines one MongoDB service and no replica-set setup. | This is local development configuration only; it is not proof of deployed topology or database contents. |
 | [`server/controllers/stockMovement.controller.js`](../../server/controllers/stockMovement.controller.js) | `createStockMovement` starts a session transaction and commits/aborts around Product and StockMovement writes. | This unrelated legacy path does not prove transaction support in the current environment and is not a Membership/revocation design. |
+| [`scripts/backup.ps1`](../../scripts/backup.ps1), [`docker/backup-script.sh`](../../docker/backup-script.sh) | Static inspection found `mongodump` backup invocations. | No `mongorestore` or restore-verification workflow was found in the inspected scripts. The PowerShell script can package environment files; archive contents may therefore contain secrets and were not opened. Backup existence is not restore evidence. |
 
 ### 3.2 Shared database versus database-per-Organization
 
@@ -75,9 +76,22 @@ The existing Stage 2A design proposes:
 - Required `organizationId` and `userId` references plus Membership status.
 - Unique compound `{ organizationId, userId }`.
 - Lookup index `{ userId, status }`.
-- MVP rule: one active Organization Membership per User, with no tenant switching; preserve future extensibility. Stage 2A explicitly cautions against a permanent unique active-membership-per-User index that would foreclose future multiple memberships.
+- MVP rule: one active Organization Membership per User, with no tenant switching; preserve future extensibility. Stage 2A explicitly cautions against silently imposing a permanent unique active-membership-per-User constraint that would foreclose future multiple memberships.
 
-These are design proposals/constraints, not implemented schema or physical indexes. Before Batch 1, specify how the MVP “one active Membership per User” invariant is enforced without silently adding a permanent constraint that conflicts with the approved extensibility direction. Index creation requires an authorized migration/backup plan. Also decide whether a revocation version/fence is required for the in-flight write contract; that fence is not currently modeled.
+These are design proposals/constraints, not implemented schema or physical indexes. No deployed index state was inspected. The MVP active-membership invariant is a technical design blocker before Batch 1; it is distinct from the separate revocation/write-serialization fence.
+
+#### Candidate invariant mechanisms (not selected)
+
+| Candidate | How it enforces one active Membership per User | Advantages | Constraints / unresolved points |
+|---|---|---|---|
+| **A. Partial unique index** | On a shared Membership collection, unique `{ userId: 1 }` with a partial filter for `status: 'active'`; retain `{ organizationId: 1, userId: 1 }` uniqueness if one canonical row per Organization/User is intended. | Database-enforced under concurrent inserts/updates; duplicate-key conflict can fail closed without granting access. | Requires checking actual deployment topology and shard key: unique indexes on a sharded collection have shard-key restrictions. Rejoin/history semantics must be defined; status transition and duplicate-key recovery must be tested. The active-only index is a persistent data-model constraint and needs explicit Owner approval against the extensibility caveat. |
+| **B. Active Membership pointer on User** | Atomic conditional update of a User-level active Membership/Organization reference; Membership activation succeeds only if the pointer is unset or matches the approved state. | Contention on one User document can serialize competing activation attempts without relying on a partial unique index over Membership. | Couples identity and organization membership, requires pointer consistency/reconciliation, and may not fit multiple-membership evolution. Every mutation path must update pointer and Membership safely; cross-document atomicity/recovery still needs design. |
+| **C. Dedicated invariant registry / guard document** | One authoritative per-User guard/registry document stores the active Membership identity/version; activation and revocation conditionally update that shared document. | Explicit coordination point; can also carry a revocation generation/fence. | Adds a second source of truth or authority record, contention and recovery/reconciliation complexity; all writers must use it. If changes span documents, atomicity depends on supported transaction topology or a carefully specified state machine. |
+| **D. Transaction alone** | Read active Membership and create/update a different Membership record in a transaction. | No separate guard mechanism. | **Does not by itself enforce the invariant under write skew** if concurrent activations do not conflict on the same unique key/document. Not sufficient as a concurrency guarantee. |
+
+**Technical recommendation for Owner consideration:** prefer a partial unique index only if a shared, unsharded-compatible Membership collection is confirmed and the Owner accepts the durable one-active-per-User constraint; otherwise compare the User-pointer and guard-document approaches. Do not select solely on local Compose configuration. For all candidates, define whether reactivation reuses the same Membership row or creates a new one, preserve historical lifecycle evidence, and specify a deterministic fail-closed response to conflicts. The revocation fence is a related but distinct requirement and must not be inferred to exist merely because an invariant guard exists.
+
+Index creation requires an authorized migration/backup plan, a dry-run duplicate scan and recovery procedure. No migration or database operation was run.
 
 Existing schema-level global uniqueness is also relevant to migration: [`server/models/Department.js`](../../server/models/Department.js) declares Department code unique, and [`server/models/Employee.js`](../../server/models/Employee.js) declares Employee email and employee ID unique. [`src/models/User.js`](../../src/models/User.js) declares User-level unique values. These are schema declarations, not proof of deployed index state. Before assigning those business records to Organizations, confirm which uniqueness rules remain global and which, if any, become Organization-scoped; do not drop or rewrite indexes without an approved migration and duplicate-data reconciliation.
 
@@ -108,10 +122,13 @@ The full route-by-route inventory is in [`ORGANIZATION_API_ROLLOUT_INVENTORY.md`
 | Static method-handler declarations | 939 total | 936 in mounted routers; 3 in unmounted `n8n-call-logging.routes.js`. |
 | Catalog path keys | 20 | `/auth/users` is nested under `/api/auth`, not a separate mount. |
 | Mounted prefixes with Catalog mappings | 19 | A mapping does not prove a grant, safe action, correct data scope or runtime reachability. |
-| Mounted prefixes without Catalog mappings | 65 | `/api/auth` is passed to route-level authorization; the other 64 mounted prefixes are denied by the global gate. |
+| Directly mapped router bases | 19 | Catalog resource resolution precedes route mounts; mapped does not mean grantable or safe. |
+| Unmapped, non-exempt router bases | 65 | Denied by the global authorization gate before router handlers. |
+| `/api/auth` exception router base | 1 | Unmapped auth paths are passed to route-level handling; `/auth/users` is a nested Catalog key. |
+| Router mount partition | **85** | **19 + 65 + 1 = 85**, without overlap. |
 | Mapped groups non-grantable or action-blocked | 9 | Remain denied under current Catalog definition/action rules. |
 
-The extraction counts literal `router.<method>()` declarations and chained `router.route(...).<method>()` declarations. Dynamic route construction, runtime mounting and external gateways are outside this static count.
+The 85 router registrations are in [`server/index.js`](../../server/index.js#L145) through line 296. The three `/api/auth` rate-limiter mounts at lines 134–136 are middleware, not router registrations, and are excluded. The `/api` `apiLimiter` and `apiAuthorization` mounts precede the routers at lines 130–131. The extraction counts literal `router.<method>()` declarations and chained `router.route(...).<method>()` declarations. Dynamic route construction, runtime mounting and external gateways are outside this static count. `/uploads` is an `express.static` mount before the `/api` gate at [`server/index.js`](../../server/index.js#L127); `/health`, `/health/live` and `/health/ready` are direct handlers outside `/api` at lines 300–312. The Docker health check targets `/api/health` in [`docker/Dockerfile`](../../docker/Dockerfile#L57), which does not match the statically found Express handler paths; runtime behavior was not tested. See the inventory for the full route-family table and risk notes.
 
 ### Ownership labels and rollout disposition
 
@@ -125,7 +142,7 @@ Route families are conservatively classified in the inventory as **inferred cand
 | Unresolved/mixed | 19 | 199 |
 | Auth router split across public, self-service and protected user management | 1 | 23 |
 
-No group is declared Organization-rollout-ready by these counts. Current business schemas and controllers lack a consistent Organization ownership/context contract. The 10 mapped groups whose Catalog resources can authorize some actions are only **potentially** grantable; persisted grants were not queried. Keep the 64 unmapped non-auth mounts and the 9 mapped-but-blocked groups denied; preserve `/api/auth` route-level authorization without blanket Organization scoping of login, reset and token flows. For any future route mapping, require a separate endpoint-by-endpoint review for server-derived context, object filters, same-Organization references, field filtering, background work and negative tests.
+No group is declared Organization-rollout-ready by these counts. Current business schemas and controllers lack a consistent Organization ownership/context contract. The 10 mapped groups whose Catalog resources can authorize some actions are only **potentially** grantable; persisted grants were not queried. Keep all 65 unmapped non-exempt mounts and the 9 mapped-but-blocked groups denied; preserve the `/api/auth` route-level contract without blanket Organization scoping of login, reset and token flows. For any future route mapping, require a separate endpoint-by-endpoint review for server-derived context, object filters, same-Organization references, field filtering, background work and negative tests.
 
 ### Notable legacy surfaces and dependencies
 

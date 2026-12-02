@@ -98,6 +98,24 @@ If authorization is checked only at T0, the request can still commit after T2. A
 - Once an external provider accepts an action, a MongoDB abort cannot reverse it. Define cancellation/compensation behavior and report partial external completion explicitly.
 - No external integration or workflow was invoked during this design.
 
+### Operation and uncertain-outcome semantics
+
+The following is a proposed consistency contract, not implemented behavior:
+
+| Situation | Required behavior for review | Limitation / evidence needed |
+|---|---|---|
+| Request has not passed authorization when revocation commits | Reject before reading or writing Organization-owned data. | Each request must resolve authoritative active Membership and Organization state; cache fallback is not permitted without a bounded version/invalidation contract. |
+| Ordinary read was admitted before revocation | It may complete only if the Owner accepts admission-time authorization. | A response not yet sent may be discarded after a configured recheck; bytes already sent/streamed cannot be recalled. |
+| Sensitive/long-running read crosses the revocation point | Recheck before response or before each bounded page/chunk if the accepted policy requires it; stop further reads on failure. | A recheck cannot undo bytes already delivered. Identify which endpoints need this stronger policy. |
+| Single- or multi-document write races revocation | Order both through the same authoritative Membership fence/serialization point. Commit only if the write wins before revocation; otherwise abort/deny. | Every business write, including bulk, aggregate-to-write and retry paths, must participate. A transaction that only reads the Membership and writes unrelated documents is not sufficient. |
+| Transaction conflicts or retries after revocation | Re-read Membership state and fence version on every retry; return an explicit authorization/conflict failure if inactive or version-changed. | Never reuse an earlier authorization result or return success after an aborted/partial operation. Verify retry behavior on the approved topology. |
+| Queued, delayed or scheduled work has not started | Revalidate Organization state and actor/service authority at execution, and again before each retry/side effect. | Admission when the job was enqueued is not durable authorization for later execution. Record actor, Organization, action and relevant policy/version. |
+| Provider request times out after dispatch | Treat outcome as **unknown**, not as failed or safely retryable. Reconcile with provider status or use an idempotency key before retry; record the uncertainty and actor/context. | The provider may have accepted the action even though the application did not receive confirmation. MongoDB rollback cannot reverse it. |
+| Provider confirms acceptance before revocation | Record completion and apply only an explicitly approved cancellation/compensation procedure. | Revocation is not retroactive and cannot guarantee reversal at an external provider. |
+| Membership storage/topology is unavailable or cannot serialize a protected write | Fail closed before the protected write or dispatch. | Do not downgrade to an admission-only check while claiming the strict write guarantee. |
+
+**Linearization point to define:** the durable conditional update of the Membership/fence that serializes against the protected write. The Owner must accept the race ordering (a write serialized before revocation may complete; one serialized after revocation must fail) and the additional write contention/availability trade-off. This is a proposed contract requiring tests on the authorized database topology.
+
 ## 6. Required Tests Before Implementation Acceptance
 
 These are planned cases; none was run for this report.
@@ -112,6 +130,9 @@ These are planned cases; none was run for this report.
 8. Delayed job retries after revocation and Organization suspension: no further business write or external dispatch.
 9. External dispatch accepted immediately before revocation: record the irreversible outcome and follow the approved compensation contract.
 10. Cached context/fence version invalidation and storage-unavailable behavior.
+11. Provider request times out after dispatch: persist an unknown outcome, avoid unsafe duplicate dispatch and reconcile idempotently.
+12. Streaming read is revoked after some chunks: stop subsequent reads while asserting already-delivered data is not represented as retractable.
+13. Bulk/multi-document writes and all retry callbacks participate in the same fence; no partial success is reported after abort.
 
 All integration tests require a separately authorized isolated database. Do not use the current default/local database or execute the DB-gated tests without explicit authorization.
 
